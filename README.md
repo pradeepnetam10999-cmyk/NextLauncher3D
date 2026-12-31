@@ -9,7 +9,9 @@
 A fully re-engineered, flagship **3D Android Home Launcher** inspired by the classic **Next Launcher 3D** architecture — combining faithful Java ports of all 8 core Smali animations with a modern **OpenGL ES 2.0 3D engine**, **8 Full-HD 3D themes**, **synthesized sci-fi UI sound effects**, **live battery HUD**, **gesture controls**, and **persistent JSON layouts**.
 
 ## 📥 Download APK
-Download the latest signed APK directly from **[GitHub Releases](../../releases/latest)** (`NextLauncher3D-v2.0.apk`, ~17 MB, Android 7.0+ / API 24–35).
+**[⬇️ Direct Download: NextLauncher3D-v2.0.apk (17.7 MB)](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v2.0.apk)**
+
+(Android 7.0+ / API 24–35 • Signed v2/v3 Debug APK • Zero external dependencies)
 
 ## ✨ What's New in v2.0
 - **8 Full-HD (1080×1920) 3D Wallpaper & Accent Themes**: `Cyber Nebula`, `Quantum Aurora`, `Solar Gold 3D`, `Crimson Matrix`, `Deep Void Glass`, `Emerald Cyber`, `Violet Hyperloop`, `Arctic Cyber` — switching a theme live-recolors the entire launcher, OpenGL 3D rings, clock HUD, icons, dock, folders & app drawer!
