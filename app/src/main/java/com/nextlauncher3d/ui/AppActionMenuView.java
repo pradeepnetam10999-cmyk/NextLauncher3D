@@ -28,6 +28,7 @@ public class AppActionMenuView extends FrameLayout {
     public interface Listener {
         void onMoveDragMode(LauncherItem item, View sourceView);
         void onMoveStep(LauncherItem item, int direction); // -1 = left, +1 = right
+        void onMoveToPage(LauncherItem item, int targetPage);
         void onRemoveFromHome(LauncherItem item, View sourceView);
         void onAppInfo(LauncherItem item);
         void onUninstall(LauncherItem item);
@@ -87,7 +88,7 @@ public class AppActionMenuView extends FrameLayout {
         actionsBox.setOrientation(LinearLayout.VERTICAL);
         card.addView(actionsBox);
 
-        addView(card, new LayoutParams(dp(248), LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
+        addView(card, new LayoutParams(dp(256), LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
     }
 
     public void setListener(Listener listener) {
@@ -108,7 +109,9 @@ public class AppActionMenuView extends FrameLayout {
         return isOpen;
     }
 
-    public void showForItem(LauncherItem item, View sourceView, Rect srcRect, boolean canMoveLeft, boolean canMoveRight) {
+    public void showForItem(LauncherItem item, View sourceView, Rect srcRect,
+                            boolean canMoveLeft, boolean canMoveRight,
+                            int currentPage, int totalPages) {
         if (item == null) return;
         isOpen = true;
         setClickable(true);
@@ -130,7 +133,7 @@ public class AppActionMenuView extends FrameLayout {
                     LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             srLp.bottomMargin = dp(6);
 
-            TextView leftBtn = makeChip("◀  Move Left", canMoveLeft);
+            TextView leftBtn = makeChip("◀  Left", canMoveLeft);
             leftBtn.setOnClickListener(v -> {
                 if (!canMoveLeft) return;
                 close();
@@ -140,7 +143,7 @@ public class AppActionMenuView extends FrameLayout {
             lLp.rightMargin = dp(6);
             shiftRow.addView(leftBtn, lLp);
 
-            TextView rightBtn = makeChip("Move Right  ▶", canMoveRight);
+            TextView rightBtn = makeChip("Right  ▶", canMoveRight);
             rightBtn.setOnClickListener(v -> {
                 if (!canMoveRight) return;
                 close();
@@ -148,6 +151,32 @@ public class AppActionMenuView extends FrameLayout {
             });
             shiftRow.addView(rightBtn, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
             actionsBox.addView(shiftRow, srLp);
+        }
+
+        // Row 2: Instant 1-tap "Move to Page" chips
+        if (totalPages > 1) {
+            LinearLayout pageRow = new LinearLayout(getContext());
+            pageRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            prLp.bottomMargin = dp(6);
+            int showPages = Math.min(5, totalPages);
+            for (int p = 0; p < showPages; p++) {
+                final int targetP = p;
+                boolean active = (p == currentPage);
+                TextView pChip = makeChip(active ? "● P" + (p + 1) : "→ P" + (p + 1), !active);
+                pChip.setPadding(dp(4), dp(8), dp(4), dp(8));
+                pChip.setTextSize(10.5f);
+                pChip.setOnClickListener(v -> {
+                    if (active) return;
+                    close();
+                    if (listener != null) listener.onMoveToPage(item, targetP);
+                });
+                LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+                if (p < showPages - 1) pcLp.rightMargin = dp(4);
+                pageRow.addView(pChip, pcLp);
+            }
+            actionsBox.addView(pageRow, prLp);
         }
 
         // Drag / Rearrange Mode

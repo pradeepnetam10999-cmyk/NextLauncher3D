@@ -43,6 +43,7 @@ import java.io.InputStream;
 public class SettingsActivity extends Activity {
     public static final String EXTRA_RESET_LAYOUT = "extra_reset_layout";
     public static final String EXTRA_OPEN_WIDGETS = "extra_open_widgets";
+    public static final String EXTRA_OPEN_PAGES = "extra_open_pages";
     private static final int REQ_PICK_WALLPAPER = 4001;
 
     private ThemeManager tm;
@@ -271,10 +272,23 @@ public class SettingsActivity extends Activity {
         animCard.addView(speedGrid);
         content.addView(animCard);
 
-        // 3. Widgets Shortcut
-        addSectionTitle("HOME SCREEN WIDGETS");
+        // 3. Home Pages & Widgets Shortcuts
+        addSectionTitle("HOME PAGES & WIDGETS");
         LinearLayout wCard = makeCard();
-        TextView addWidgetBtn = makeChoiceChip("＋  Add Widget to Home Screen (System & Built-in)", true);
+        TextView managePagesBtn = makeChoiceChip("⊞  Manage Home Pages / Preview / Set Default Home", true);
+        managePagesBtn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        managePagesBtn.setOnClickListener(v -> {
+            Intent data = new Intent();
+            data.putExtra(EXTRA_OPEN_PAGES, true);
+            setResult(RESULT_OK, data);
+            finishWithAnim();
+        });
+        LinearLayout.LayoutParams mpLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mpLp.bottomMargin = dp(8);
+        wCard.addView(managePagesBtn, mpLp);
+
+        TextView addWidgetBtn = makeChoiceChip("＋  Add Widget to Current Page (Clock / RAM / System)", false);
         addWidgetBtn.setPadding(dp(12), dp(12), dp(12), dp(12));
         addWidgetBtn.setOnClickListener(v -> {
             Intent data = new Intent();
@@ -596,7 +610,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v8.0.0 Smooth & Actions\nApp Long-Press Menu • Instant Settings • Crystal Status Bar");
+        ver.setText("Next Launcher 3D  •  v9.0.0 Pages Studio & Clean Home\nPage Previews • Default Home Picker • Removable Clock • 1-Tap Moves");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);

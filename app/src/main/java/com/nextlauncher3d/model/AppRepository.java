@@ -23,7 +23,7 @@ import java.util.Map;
  * layouts (pages, icon order, folders, custom folder names) as JSON in SharedPreferences.
  */
 public class AppRepository {
-    private static final String PREFS = "next_launcher_3d_layout_v2";
+    private static final String PREFS = "next_launcher_3d_layout_v9";
     private static final String KEY_LAYOUT_JSON = "workspace_layout_json";
 
     private final Context context;
@@ -163,7 +163,7 @@ public class AppRepository {
                         if (found != null) page.add(found);
                     }
                 }
-                if (!page.isEmpty() || p == 0) result.add(page);
+                result.add(page);
             }
             return result.isEmpty() ? null : result;
         } catch (Exception e) {

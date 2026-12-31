@@ -30,7 +30,8 @@ public class ThemeManager {
     private static final String KEY_TILT_PARALLAX = "tilt_parallax";
     private static final String KEY_LIVE_FX = "live_ambient_fx";
     private static final String KEY_PERF_BOOST = "performance_boost_mode";
-    private static final String KEY_WIDGET_LIST = "home_widgets_json";
+    private static final String KEY_WIDGET_LIST = "home_widgets_json_v9";
+    private static final String KEY_DEFAULT_HOME_PAGE = "default_home_page_v9";
     private static final String KEY_DOCK_STYLE = "dock_style_mode";
     private static final String KEY_DOCK_GLASS_ALPHA = "dock_glass_alpha";
     private static final String KEY_DOCK_RADIUS_DP = "dock_radius_dp";
@@ -190,6 +191,9 @@ public class ThemeManager {
 
     public String getSavedWidgetsJson() { return prefs.getString(KEY_WIDGET_LIST, null); }
     public void setSavedWidgetsJson(String json) { prefs.edit().putString(KEY_WIDGET_LIST, json).apply(); }
+
+    public int getDefaultHomePage() { return Math.max(0, prefs.getInt(KEY_DEFAULT_HOME_PAGE, 0)); }
+    public void setDefaultHomePage(int page) { prefs.edit().putInt(KEY_DEFAULT_HOME_PAGE, Math.max(0, page)).apply(); }
 
     public int getDockStyle() { return prefs.getInt(KEY_DOCK_STYLE, DOCK_STYLE_IOS_GLASS); }
     public void setDockStyle(int style) { prefs.edit().putInt(KEY_DOCK_STYLE, style).apply(); }

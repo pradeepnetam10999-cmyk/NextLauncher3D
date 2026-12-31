@@ -26,6 +26,7 @@ import java.util.List;
  * - ALL real installed Android System & App Widgets from AppWidgetManager!
  */
 public class WidgetPickerOverlayView extends FrameLayout {
+    public static final String BUILTIN_CLOCK = "builtin_clock";
     public static final String BUILTIN_RAM = "builtin_ram";
     public static final String BUILTIN_QUICK = "builtin_quick";
 
@@ -101,8 +102,10 @@ public class WidgetPickerOverlayView extends FrameLayout {
     public void open() {
         list.removeAllViews();
 
-        // 1. Built-in widgets (always work instantly!)
+        // 1. Built-in widgets (always work instantly — long-press any widget to remove!)
         addSection("NEXT LAUNCHER 3D WIDGETS");
+        addWidgetRow("Orbital Clock HUD", "3D clock, date & live battery ring (long-press to remove)", null,
+                () -> { if (listener != null) listener.onBuiltInSelected(BUILTIN_CLOCK); close(); });
         addWidgetRow("Live RAM & Storage Monitor", "Shows real device memory, heap & quick clean", null,
                 () -> { if (listener != null) listener.onBuiltInSelected(BUILTIN_RAM); close(); });
         addWidgetRow("Quick System Controls", "Wi-Fi, Flashlight Torch, Search & Settings bar", null,

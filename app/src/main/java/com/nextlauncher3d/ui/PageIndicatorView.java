@@ -12,8 +12,10 @@ import android.view.View;
  */
 public class PageIndicatorView extends View {
     private int pageCount = 1;
+    private int defaultPage = 0;
     private float position = 0f;
     private final Paint inactivePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint defaultRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint activePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF pill = new RectF();
 
@@ -21,6 +23,9 @@ public class PageIndicatorView extends View {
         super(context);
         inactivePaint.setColor(Color.parseColor("#66FFFFFF"));
         activePaint.setColor(Color.parseColor("#00E5FF"));
+        defaultRingPaint.setStyle(Paint.Style.STROKE);
+        defaultRingPaint.setStrokeWidth(1.5f * context.getResources().getDisplayMetrics().density);
+        defaultRingPaint.setColor(Color.parseColor("#CCFFFFFF"));
     }
 
     public void setAccentColor(int color) {
@@ -33,6 +38,11 @@ public class PageIndicatorView extends View {
         invalidate();
     }
 
+    public void setDefaultPage(int page) {
+        this.defaultPage = Math.max(0, page);
+        invalidate();
+    }
+
     public void setPosition(float pos) {
         this.position = pos;
         invalidate();
@@ -42,14 +52,18 @@ public class PageIndicatorView extends View {
     protected void onDraw(Canvas canvas) {
         if (pageCount <= 1) return;
         float d = getResources().getDisplayMetrics().density;
-        float spacing = 16f * d;
+        float spacing = 18f * d;
         float dotR = 3.0f * d;
         float totalW = (pageCount - 1) * spacing;
         float startX = (getWidth() - totalW) * 0.5f;
         float cy = getHeight() * 0.5f;
 
         for (int i = 0; i < pageCount; i++) {
-            canvas.drawCircle(startX + i * spacing, cy, dotR, inactivePaint);
+            float cx = startX + i * spacing;
+            if (i == defaultPage) {
+                canvas.drawCircle(cx, cy, 5.2f * d, defaultRingPaint);
+            }
+            canvas.drawCircle(cx, cy, dotR, inactivePaint);
         }
         float ax = startX + Math.max(0f, Math.min(pageCount - 1, position)) * spacing;
         pill.set(ax - 9f * d, cy - 3.2f * d, ax + 9f * d, cy + 3.2f * d);

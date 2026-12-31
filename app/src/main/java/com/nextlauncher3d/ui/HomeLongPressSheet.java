@@ -17,6 +17,7 @@ import android.widget.TextView;
  */
 public class HomeLongPressSheet extends FrameLayout {
     public interface Listener {
+        void onPages();
         void onAddWidget();
         void onWallpaper();
         void onSettings();
@@ -24,7 +25,7 @@ public class HomeLongPressSheet extends FrameLayout {
 
     private final LinearLayout row;
     private Listener listener;
-    private final TextView[] buttons = new TextView[3];
+    private final TextView[] buttons = new TextView[4];
 
     public HomeLongPressSheet(Context context) {
         super(context);
@@ -36,34 +37,35 @@ public class HomeLongPressSheet extends FrameLayout {
         row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        row.setPadding(dp(12), dp(14), dp(12), dp(14));
+        row.setPadding(dp(10), dp(12), dp(10), dp(12));
         row.setClickable(true);
 
-        String[] labels = {"＋  Widgets", "◈  Wallpaper", "⚙  Settings"};
-        for (int i = 0; i < 3; i++) {
+        String[] labels = {"⊞\nPages", "＋\nWidgets", "◈\nWallpaper", "⚙\nSettings"};
+        for (int i = 0; i < 4; i++) {
             final int idx = i;
             TextView tv = new TextView(context);
             tv.setText(labels[i]);
             tv.setTextColor(Color.WHITE);
-            tv.setTextSize(12.5f);
+            tv.setTextSize(11.2f);
             tv.setTypeface(null, Typeface.BOLD);
             tv.setGravity(Gravity.CENTER);
-            tv.setPadding(dp(10), dp(12), dp(10), dp(12));
+            tv.setPadding(dp(6), dp(10), dp(6), dp(10));
             tv.setClickable(true);
             tv.setOnClickListener(v -> {
                 close();
                 if (listener == null) return;
-                if (idx == 0) listener.onAddWidget();
-                else if (idx == 1) listener.onWallpaper();
+                if (idx == 0) listener.onPages();
+                else if (idx == 1) listener.onAddWidget();
+                else if (idx == 2) listener.onWallpaper();
                 else listener.onSettings();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-            if (i < 2) lp.rightMargin = dp(8);
+            if (i < 3) lp.rightMargin = dp(6);
             row.addView(tv, lp);
             buttons[i] = tv;
         }
 
-        LayoutParams rLp = new LayoutParams(dp(334), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        LayoutParams rLp = new LayoutParams(dp(344), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         rLp.bottomMargin = dp(112);
         addView(row, rLp);
     }
