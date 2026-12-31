@@ -44,6 +44,7 @@ import com.nextlauncher3d.model.AppRepository;
 import com.nextlauncher3d.model.LauncherItem;
 import com.nextlauncher3d.notif.LauncherNotificationService;
 import com.nextlauncher3d.theme.ThemeManager;
+import com.nextlauncher3d.ui.AppActionMenuView;
 import com.nextlauncher3d.ui.AppDrawerView;
 import com.nextlauncher3d.ui.AppLaunchOverlayView;
 import com.nextlauncher3d.ui.AppPickerOverlayView;
@@ -110,7 +111,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private AppLaunchOverlayView launchOverlay;
     private View topPullHandle;
     private View statusScrim;
-    private TextView topSettingsBtn;
+    private AppActionMenuView appActionMenu;
 
     private final List<LauncherItem> allApps = new ArrayList<>();
     private final List<List<LauncherItem>> pages = new ArrayList<>();
@@ -244,26 +245,6 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         pullZone.addView(pillVisual, new FrameLayout.LayoutParams(dp(48), dp(4), Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL));
         topPullHandle = pullZone;
         topBar.addView(topPullHandle, new FrameLayout.LayoutParams(dp(150), dp(30), Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL));
-
-        // Always-accessible subtle Settings shortcut pill in top-right corner
-        topSettingsBtn = new TextView(this);
-        topSettingsBtn.setText("⚙");
-        topSettingsBtn.setTextColor(Color.WHITE);
-        topSettingsBtn.setTextSize(15f);
-        topSettingsBtn.setGravity(Gravity.CENTER);
-        topSettingsBtn.setClickable(true);
-        topSettingsBtn.setFocusable(true);
-        topSettingsBtn.setContentDescription("Launcher Settings");
-        GradientDrawable setBg = new GradientDrawable();
-        setBg.setColor(Color.argb(115, 8, 18, 34));
-        setBg.setCornerRadius(dp(16));
-        setBg.setStroke(dp(1), Color.argb(120, 255, 255, 255));
-        topSettingsBtn.setBackground(setBg);
-        topSettingsBtn.setOnClickListener(v -> {
-            sfx.playTap();
-            openSettings();
-        });
-        topBar.addView(topSettingsBtn, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.END | Gravity.CENTER_VERTICAL));
 
         editDoneBtn = new TextView(this);
         editDoneBtn.setText("✓  DONE EDITING");
@@ -425,6 +406,31 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         });
         root.addView(dockAppPicker, matchParent());
 
+        appActionMenu = new AppActionMenuView(this);
+        appActionMenu.setListener(new AppActionMenuView.Listener() {
+            @Override public void onMoveDragMode(LauncherItem item, View sourceView) {
+                setEditMode(true);
+                Toast.makeText(LauncherActivity.this, "Edit Mode: hold & drag any icon to move", Toast.LENGTH_SHORT).show();
+            }
+            @Override public void onMoveStep(LauncherItem item, int direction) {
+                moveItemByStep(item, direction);
+            }
+            @Override public void onRemoveFromHome(LauncherItem item, View sourceView) {
+                removeFromHomeOnly(item, sourceView);
+            }
+            @Override public void onAppInfo(LauncherItem item) {
+                openAppInfo(item);
+            }
+            @Override public void onUninstall(LauncherItem item) {
+                uninstallApp(item);
+            }
+            @Override public void onOpenFolder(LauncherItem folder, Rect sourceRect) {
+                sfx.playDrawer();
+                folderOverlay.open(folder, sourceRect);
+            }
+        });
+        root.addView(appActionMenu, matchParent());
+
         windowsShade = new WindowsActionCenterView(this);
         windowsShade.setCallback(new WindowsActionCenterView.Callback() {
             @Override public void onOpenAllSettings() { openSettings(); }
@@ -511,6 +517,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         appDrawer.applyTheme(accent, sec, tm.getIconShape());
         widgetPicker.applyTheme(accent);
         dockAppPicker.applyTheme(accent);
+        if (appActionMenu != null) appActionMenu.applyTheme(accent);
         windowsShade.applyTheme(accent);
         windowsShade.setBatteryPct(batteryPct);
         topPullHandle.setVisibility(tm.isWindowsShadeEnabled() ? View.VISIBLE : View.GONE);
@@ -527,54 +534,56 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private void applyStatusBarVisibility() {
-        Window window = getWindow();
-        View decor = window.getDecorView();
-        boolean hide = tm.isHideSystemStatusBar();
+        try {
+            Window window = getWindow();
+            View decor = window.getDecorView();
+            boolean hide = tm.isHideSystemStatusBar();
 
-        if (statusScrim != null) {
-            statusScrim.setVisibility(hide ? View.GONE : View.VISIBLE);
-        }
+            if (statusScrim != null) {
+                statusScrim.setVisibility(hide ? View.GONE : View.VISIBLE);
+            }
 
-        if (hide) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                window.setDecorFitsSystemWindows(false);
-                android.view.WindowInsetsController ctrl = window.getInsetsController();
-                if (ctrl != null) {
-                    ctrl.hide(android.view.WindowInsets.Type.statusBars());
-                    ctrl.setSystemBarsBehavior(
-                            android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (hide) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && window.peekDecorView() != null) {
+                    window.setDecorFitsSystemWindows(false);
+                    android.view.WindowInsetsController ctrl = window.getInsetsController();
+                    if (ctrl != null) {
+                        ctrl.hide(android.view.WindowInsets.Type.statusBars());
+                        ctrl.setSystemBarsBehavior(
+                                android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    }
+                } else {
+                    decor.setSystemUiVisibility(
+                            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
                 }
             } else {
-                decor.setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                | View.SYSTEM_UI_FLAG_FULLSCREEN
-                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            }
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                window.setStatusBarColor(Color.TRANSPARENT);
-                window.setNavigationBarColor(Color.TRANSPARENT);
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                window.setDecorFitsSystemWindows(false);
-                android.view.WindowInsetsController ctrl = window.getInsetsController();
-                if (ctrl != null) {
-                    ctrl.show(android.view.WindowInsets.Type.statusBars()
-                            | android.view.WindowInsets.Type.navigationBars());
-                    // Crisp white icons (clock, network, Wi-Fi, battery %) on dark launcher backdrop
-                    ctrl.setSystemBarsAppearance(0,
-                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                    window.setStatusBarColor(Color.TRANSPARENT);
+                    window.setNavigationBarColor(Color.TRANSPARENT);
                 }
-            } else {
-                decor.setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && window.peekDecorView() != null) {
+                    window.setDecorFitsSystemWindows(false);
+                    android.view.WindowInsetsController ctrl = window.getInsetsController();
+                    if (ctrl != null) {
+                        ctrl.show(android.view.WindowInsets.Type.statusBars()
+                                | android.view.WindowInsets.Type.navigationBars());
+                        // Crisp white icons (clock, network, Wi-Fi, battery %) on dark launcher backdrop
+                        ctrl.setSystemBarsAppearance(0,
+                                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                    }
+                } else {
+                    decor.setSystemUiVisibility(
+                            View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+                }
             }
-        }
+        } catch (Throwable ignored) {}
     }
 
     private void syncGlobalShadeService() {
@@ -724,8 +733,17 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 IconView iv = new IconView(this, item, showLabels, shape, accent, sec);
                 iv.setEditMode(isEditMode);
                 iv.setOnClickListener(v -> onWorkspaceIconClick(item, iv));
-                iv.setOnDeleteClickListener(v -> deleteItem(item, iv));
-                iv.setOnLongClickListener(v -> startIconDrag(item, iv, pageIndex, slotIndex));
+                iv.setOnDeleteClickListener(v -> removeFromHomeOnly(item, iv));
+                iv.setOnLongClickListener(v -> {
+                    if (isEditMode) {
+                        return startIconDrag(item, iv, pageIndex, slotIndex);
+                    }
+                    sfx.playPickup();
+                    boolean canLeft = (pageIndex > 0) || (slotIndex > 0);
+                    boolean canRight = (pageIndex < pages.size() - 1) || (slotIndex < pages.get(pageIndex).size() - 1);
+                    appActionMenu.showForItem(item, iv, rectOf(iv), canLeft, canRight);
+                    return true;
+                });
                 iv.setOnDragListener((v, event) -> handleSlotDrag(event, pageIndex, slotIndex, item, iv));
 
                 GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
@@ -1007,6 +1025,79 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         return false;
     }
 
+    private void moveItemByStep(LauncherItem item, int direction) {
+        int foundPage = -1, foundSlot = -1;
+        for (int p = 0; p < pages.size(); p++) {
+            int idx = pages.get(p).indexOf(item);
+            if (idx >= 0) { foundPage = p; foundSlot = idx; break; }
+        }
+        if (foundPage < 0) return;
+        List<LauncherItem> curList = pages.get(foundPage);
+        int targetSlot = foundSlot + direction;
+
+        if (targetSlot >= 0 && targetSlot < curList.size()) {
+            curList.remove(foundSlot);
+            curList.add(targetSlot, item);
+            sfx.playDrop();
+            repo.saveWorkspaceLayout(pages);
+            rebuildWorkspaceUI();
+            return;
+        }
+        // Move across pages seamlessly if at start/end of current page
+        int targetPage = foundPage + direction;
+        if (targetPage >= 0 && targetPage < pages.size()) {
+            curList.remove(foundSlot);
+            List<LauncherItem> dstList = pages.get(targetPage);
+            if (direction < 0) dstList.add(item);
+            else dstList.add(0, item);
+            sfx.playDrop();
+            repo.saveWorkspaceLayout(pages);
+            rebuildWorkspaceUI();
+            pager.snapToPage(targetPage);
+        }
+    }
+
+    private void removeFromHomeOnly(LauncherItem item, View iv) {
+        sfx.playDelete();
+        if (iv != null) {
+            iv.animate().scaleX(0.05f).scaleY(0.05f).alpha(0f).setDuration(220L)
+                    .withEndAction(() -> {
+                        removeWorkspaceItem(item);
+                        repo.saveWorkspaceLayout(pages);
+                        rebuildWorkspaceUI();
+                        Toast.makeText(this, "Removed " + item.title + " from Home", Toast.LENGTH_SHORT).show();
+                    }).start();
+        } else {
+            removeWorkspaceItem(item);
+            repo.saveWorkspaceLayout(pages);
+            rebuildWorkspaceUI();
+            Toast.makeText(this, "Removed " + item.title + " from Home", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openAppInfo(LauncherItem item) {
+        if (item == null || item.packageName == null || item.packageName.isEmpty()) return;
+        try {
+            Intent info = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + item.packageName));
+            info.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(info);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not open App Info", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void uninstallApp(LauncherItem item) {
+        if (item == null || item.isFolder() || item.packageName == null) return;
+        try {
+            Intent uninstall = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + item.packageName));
+            uninstall.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(uninstall);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not launch uninstall", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void deleteItem(LauncherItem item, IconView iv) {
         sfx.playDelete();
         iv.animate().scaleX(0.05f).scaleY(0.05f).alpha(0f).setDuration(240L)
@@ -1015,8 +1106,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                     repo.saveWorkspaceLayout(pages);
                     rebuildWorkspaceUI();
                     if (!item.isFolder() && !item.isSystemApp) {
-                        Intent uninstall = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + item.packageName));
-                        try { startActivity(uninstall); } catch (Exception ignored) {}
+                        uninstallApp(item);
                     } else {
                         Toast.makeText(this, "Removed " + item.title, Toast.LENGTH_SHORT).show();
                     }
@@ -1025,6 +1115,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     private void setEditMode(boolean enabled) {
         this.isEditMode = enabled;
+        editDoneBtn.setText(enabled ? "✓  DONE  (Hold & Drag to Move)" : "✓  DONE EDITING");
         editDoneBtn.setVisibility(enabled ? View.VISIBLE : View.GONE);
         for (int i = 0; i < activeWorkspaceIcons.size(); i++) {
             IconView iv = activeWorkspaceIcons.get(i);
@@ -1183,7 +1274,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 && windowsShade != null && !windowsShade.isOpen()
                 && !appDrawer.isOpen() && !folderOverlay.isOpen()
                 && !widgetPicker.isOpen() && !dockAppPicker.isOpen()
-                && !longPressSheet.isOpen() && !isEditMode) {
+                && !longPressSheet.isOpen() && !appActionMenu.isOpen() && !isEditMode) {
             int topStripLimit = Math.max(dp(44), liveTopInset + dp(40));
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -1245,7 +1336,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     @Override
     public void onBackPressed() {
-        if (windowsShade.isOpen()) windowsShade.close();
+        if (appActionMenu != null && appActionMenu.isOpen()) appActionMenu.close();
+        else if (windowsShade.isOpen()) windowsShade.close();
         else if (dockAppPicker.isOpen()) dockAppPicker.close();
         else if (widgetPicker.isOpen()) widgetPicker.close();
         else if (longPressSheet.isOpen()) longPressSheet.close();

@@ -54,11 +54,12 @@ public class SettingsActivity extends Activity {
     private View demoCardB;
     private ValueAnimator transDemoAnim;
     private int accent;
+    private boolean skipFirstResume = true;
+    private final java.util.Map<Integer, android.graphics.Bitmap> thumbCache = new java.util.HashMap<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        configureVisibleStatusBar();
         tm = new ThemeManager(this);
         accent = tm.getAccentColor();
 
@@ -125,7 +126,13 @@ public class SettingsActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
-        renderAllSections();
+        // MUST be called AFTER setContentView() so DecorView exists on Android 11-15!
+        configureVisibleStatusBar();
+        try {
+            renderAllSections();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Settings load error: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void renderAllSections() {
@@ -334,7 +341,8 @@ public class SettingsActivity extends Activity {
             tc.setBackground(bg);
 
             ImageView img = new ImageView(this);
-            img.setImageResource(spec.wallpaperRes);
+            android.graphics.Bitmap thumb = getThemeThumbnail(spec.wallpaperRes);
+            if (thumb != null) img.setImageBitmap(thumb);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
             tc.addView(img, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(84)));
 
@@ -588,7 +596,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v7.0.0 Crystal & Solid\nSystem Status Bar • Bulletproof Touch • 3D Fluid • Windows Shade");
+        ver.setText("Next Launcher 3D  •  v8.0.0 Smooth & Actions\nApp Long-Press Menu • Instant Settings • Crystal Status Bar");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);
@@ -780,27 +788,51 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (content != null) renderAllSections();
+        if (skipFirstResume) {
+            skipFirstResume = false;
+            return;
+        }
+        if (content != null) {
+            try { renderAllSections(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private android.graphics.Bitmap getThemeThumbnail(int resId) {
+        android.graphics.Bitmap cached = thumbCache.get(resId);
+        if (cached != null && !cached.isRecycled()) return cached;
+        try {
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = 8;
+            opts.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeResource(getResources(), resId, opts);
+            if (bmp != null) thumbCache.put(resId, bmp);
+            return bmp;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private void configureVisibleStatusBar() {
-        android.view.Window window = getWindow();
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            window.setStatusBarColor(Color.parseColor("#060C18"));
-            window.setNavigationBarColor(Color.parseColor("#060C18"));
-        }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            android.view.WindowInsetsController ctrl = window.getInsetsController();
-            if (ctrl != null) {
-                ctrl.show(android.view.WindowInsets.Type.statusBars()
-                        | android.view.WindowInsets.Type.navigationBars());
-                ctrl.setSystemBarsAppearance(0,
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        try {
+            android.view.Window window = getWindow();
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                window.setStatusBarColor(Color.parseColor("#060C18"));
+                window.setNavigationBarColor(Color.parseColor("#060C18"));
             }
-        }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+                    && window.peekDecorView() != null) {
+                android.view.WindowInsetsController ctrl = window.getInsetsController();
+                if (ctrl != null) {
+                    ctrl.show(android.view.WindowInsets.Type.statusBars()
+                            | android.view.WindowInsets.Type.navigationBars());
+                    ctrl.setSystemBarsAppearance(0,
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
