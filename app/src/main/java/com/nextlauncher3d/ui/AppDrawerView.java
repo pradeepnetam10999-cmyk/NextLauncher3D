@@ -7,7 +7,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.animation.Animation;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
@@ -15,9 +16,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.nextlauncher3d.animations.ClickIconAnim;
-import com.nextlauncher3d.animations.JellyShakeAnimation;
-import com.nextlauncher3d.animations.QuickInOutAnimation;
 import com.nextlauncher3d.model.LauncherItem;
 
 import java.util.ArrayList;
@@ -26,14 +24,14 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Categorized Smart App Drawer animated via {@link QuickInOutAnimation}:
- * - Filter chips: All • User • System • A-Z • Z-A
- * - Live search box + app count badge
- * - Long-press to add app to Home Screen
+ * Ultra-smooth GPU-accelerated App Drawer using RenderThread {@link android.view.ViewPropertyAnimator}:
+ * - Category filters: All • User • System • A→Z / Z→A
+ * - Instant search + app count
+ * - Passes exact tapped IconView for complete app open/close transition!
  */
 public class AppDrawerView extends FrameLayout {
     public interface DrawerListener {
-        void onAppLaunched(LauncherItem item);
+        void onAppClicked(LauncherItem item, IconView sourceView);
         void onAddToHome(LauncherItem item);
         void onClosed();
     }
@@ -56,18 +54,19 @@ public class AppDrawerView extends FrameLayout {
     private int accentColor = Color.parseColor("#00E5FF");
     private int secondaryColor = Color.parseColor("#2979FF");
     private int iconShape = 0;
+    private boolean populated = false;
 
     public AppDrawerView(Context context) {
         super(context);
-        setBackgroundColor(Color.parseColor("#EE040915"));
+        setBackgroundColor(Color.parseColor("#F0040915"));
         setVisibility(GONE);
+        setAlpha(0f);
         setClickable(true);
 
         container = new LinearLayout(context);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(14), dp(42), dp(14), dp(18));
+        container.setPadding(dp(14), dp(42), dp(14), dp(96));
 
-        // Header
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -76,15 +75,17 @@ public class AppDrawerView extends FrameLayout {
         titleView.setText("ALL APPS");
         titleView.setTextColor(accentColor);
         titleView.setTextSize(17f);
-        titleView.setLetterSpacing(0.12f);
+        titleView.setLetterSpacing(0.10f);
         titleView.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         header.addView(titleView, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
         closeBtn = new TextView(context);
-        closeBtn.setText("CLOSE");
+        closeBtn.setText("✕  CLOSE");
         closeBtn.setTextColor(Color.WHITE);
-        closeBtn.setTextSize(12f);
-        closeBtn.setPadding(dp(16), dp(7), dp(16), dp(7));
+        closeBtn.setTextSize(11.5f);
+        closeBtn.setTypeface(null, Typeface.BOLD);
+        closeBtn.setPadding(dp(14), dp(7), dp(14), dp(7));
+        closeBtn.setClickable(true);
         closeBtn.setOnClickListener(v -> close());
         header.addView(closeBtn);
 
@@ -93,7 +94,6 @@ public class AppDrawerView extends FrameLayout {
         hParams.bottomMargin = dp(10);
         container.addView(header, hParams);
 
-        // Search
         searchBox = new EditText(context);
         searchBox.setHint("Search apps…");
         searchBox.setHintTextColor(Color.parseColor("#88A8C8"));
@@ -112,7 +112,6 @@ public class AppDrawerView extends FrameLayout {
         sParams.bottomMargin = dp(10);
         container.addView(searchBox, sParams);
 
-        // Category / Sort chips
         LinearLayout chipsRow = new LinearLayout(context);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
         String[] labels = {"All", "User", "System", "A → Z"};
@@ -123,6 +122,7 @@ public class AppDrawerView extends FrameLayout {
             tv.setTextSize(11.5f);
             tv.setGravity(Gravity.CENTER);
             tv.setPadding(dp(8), dp(7), dp(8), dp(7));
+            tv.setClickable(true);
             tv.setOnClickListener(v -> {
                 if (idx == 3) {
                     sortDesc = !sortDesc;
@@ -156,27 +156,26 @@ public class AppDrawerView extends FrameLayout {
     }
 
     public void applyTheme(int accent, int secondary, int shape) {
+        boolean changed = (this.accentColor != accent || this.iconShape != shape);
         this.accentColor = accent;
         this.secondaryColor = secondary;
         this.iconShape = shape;
         titleView.setTextColor(accent);
 
         GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setColor(Color.argb(65, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        btnBg.setColor(Color.argb(60, Color.red(accent), Color.green(accent), Color.blue(accent)));
         btnBg.setCornerRadius(dp(18));
-        btnBg.setStroke(Math.max(2, dp(1)), accent);
+        btnBg.setStroke(dp(1), accent);
         closeBtn.setBackground(btnBg);
 
         GradientDrawable sb = new GradientDrawable();
-        sb.setColor(Color.parseColor("#880A1628"));
+        sb.setColor(Color.parseColor("#990A1628"));
         sb.setCornerRadius(dp(22));
-        sb.setStroke(Math.max(2, dp(1)), Color.argb(135, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        sb.setStroke(dp(1), Color.argb(135, Color.red(accent), Color.green(accent), Color.blue(accent)));
         searchBox.setBackground(sb);
 
         styleChips();
-        if (getVisibility() == VISIBLE) {
-            populateGrid(searchBox.getText() == null ? "" : searchBox.getText().toString());
-        }
+        if (changed) populated = false;
     }
 
     private void styleChips() {
@@ -186,12 +185,12 @@ public class AppDrawerView extends FrameLayout {
             gd.setCornerRadius(dp(16));
             if (active) {
                 gd.setColor(Color.argb(80, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
-                gd.setStroke(Math.max(2, dp(1)), accentColor);
+                gd.setStroke(dp(1), accentColor);
                 filterChips[i].setTextColor(accentColor);
                 filterChips[i].setTypeface(null, Typeface.BOLD);
             } else {
                 gd.setColor(Color.parseColor("#44142238"));
-                gd.setStroke(Math.max(1, dp(1)), Color.parseColor("#44FFFFFF"));
+                gd.setStroke(1, Color.parseColor("#44FFFFFF"));
                 filterChips[i].setTextColor(Color.parseColor("#CCD8EEFF"));
                 filterChips[i].setTypeface(null, Typeface.NORMAL);
             }
@@ -206,7 +205,7 @@ public class AppDrawerView extends FrameLayout {
     public void setApps(List<LauncherItem> apps) {
         allApps.clear();
         allApps.addAll(apps);
-        populateGrid(searchBox.getText() == null ? "" : searchBox.getText().toString());
+        populated = false;
     }
 
     private void populateGrid(String query) {
@@ -233,12 +232,7 @@ public class AppDrawerView extends FrameLayout {
             lp.height = dp(96);
             lp.bottomMargin = dp(8);
             view.setOnClickListener(v -> {
-                view.playJellyShake(JellyShakeAnimation.MODE_ALL_FOUR_CORNERS);
-                view.startAnimation(new ClickIconAnim(view));
-                postDelayed(() -> {
-                    close();
-                    if (listener != null) listener.onAppLaunched(item);
-                }, 150L);
+                if (listener != null) listener.onAppClicked(item, view);
             });
             view.setOnLongClickListener(v -> {
                 if (listener != null) listener.onAddToHome(item);
@@ -247,31 +241,39 @@ public class AppDrawerView extends FrameLayout {
             });
             grid.addView(view, lp);
         }
+        populated = true;
     }
 
     public void open(boolean focusSearch) {
-        searchBox.setText("");
-        populateGrid("");
+        if (!populated) populateGrid("");
+        else if (searchBox.getText() != null && searchBox.getText().length() > 0) searchBox.setText("");
+
+        animate().cancel();
+        container.animate().cancel();
         setVisibility(VISIBLE);
-        setAlpha(1f);
-        container.setAlpha(1f);
-        container.startAnimation(new QuickInOutAnimation(container, true, 280L));
+        setAlpha(0f);
+        container.setTranslationY(dp(64));
+        container.setScaleX(0.95f);
+        container.setScaleY(0.95f);
+
+        animate().alpha(1f).setDuration(220L).start();
+        container.animate().translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(280L).setInterpolator(new DecelerateInterpolator(2.0f)).start();
+
         if (focusSearch) searchBox.requestFocus();
     }
 
     public void close() {
         if (getVisibility() != VISIBLE) return;
-        QuickInOutAnimation out = new QuickInOutAnimation(container, false, 230L);
-        out.setAnimationListener(new Animation.AnimationListener() {
-            @Override public void onAnimationStart(Animation a) {}
-            @Override public void onAnimationRepeat(Animation a) {}
-            @Override public void onAnimationEnd(Animation a) {
-                container.clearAnimation();
-                setVisibility(GONE);
-                if (listener != null) listener.onClosed();
-            }
-        });
-        container.startAnimation(out);
+        animate().cancel();
+        container.animate().cancel();
+        animate().alpha(0f).setDuration(190L).start();
+        container.animate().translationY(dp(56)).scaleX(0.96f).scaleY(0.96f)
+                .setDuration(190L).setInterpolator(new AccelerateInterpolator(1.3f))
+                .withEndAction(() -> {
+                    setVisibility(GONE);
+                    if (listener != null) listener.onClosed();
+                }).start();
     }
 
     public boolean isOpen() {

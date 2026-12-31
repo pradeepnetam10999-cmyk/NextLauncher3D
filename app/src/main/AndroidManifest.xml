@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Required for Android 11+ (API 30+) to list all installed launchable apps -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -10,22 +9,22 @@
     </queries>
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
     <application
         android:allowBackup="true"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:largeHeap="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.NextLauncher3D">
 
-        <!-- Trampoline entry (exact pattern from Next Launcher 3D MainActivity.smali) -->
+        <!-- Trampoline entry (Next Launcher 3D MainActivity.smali pattern) -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
             android:excludeFromRecents="true"
+            android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -33,7 +32,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Primary 3D Home Launcher Activity -->
+        <!-- Lag-free 3D Home Launcher Activity -->
         <activity
             android:name=".LauncherActivity"
             android:clearTaskOnLaunch="true"
@@ -49,6 +48,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Dedicated Launcher Settings Screen -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.NextLauncher3D" />
 
     </application>
 </manifest>

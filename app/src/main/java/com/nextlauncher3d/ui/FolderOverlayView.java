@@ -5,21 +5,19 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.view.animation.Animation;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.nextlauncher3d.animations.ClickIconAnim;
-import com.nextlauncher3d.animations.JellyShakeAnimation;
-import com.nextlauncher3d.animations.QuickInOutAnimation;
 import com.nextlauncher3d.model.LauncherItem;
 
 /**
- * Glassmorphic 3D Folder popup driven by {@link QuickInOutAnimation}.
- * Supports inline folder renaming and active theme colors/icon shapes!
+ * Hardware-accelerated Folder Overlay using RenderThread {@link android.view.ViewPropertyAnimator}
+ * (real touch hit-boxes, zero lag, inline folder rename!).
  */
 public class FolderOverlayView extends FrameLayout {
     public interface FolderListener {
@@ -42,6 +40,7 @@ public class FolderOverlayView extends FrameLayout {
         super(context);
         setBackgroundColor(Color.parseColor("#9902060E"));
         setVisibility(GONE);
+        setAlpha(0f);
         setOnClickListener(v -> close());
 
         panel = new LinearLayout(context);
@@ -69,7 +68,7 @@ public class FolderOverlayView extends FrameLayout {
 
         TextView hint = new TextView(context);
         hint.setText("Tap title to rename  •  Long-press icon to pull out");
-        hint.setTextColor(Color.parseColor("#77C0D8F0"));
+        hint.setTextColor(Color.parseColor("#88C0D8F0"));
         hint.setTextSize(10.5f);
         hint.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
@@ -89,9 +88,9 @@ public class FolderOverlayView extends FrameLayout {
         titleEdit.setTextColor(accent);
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor("#EC0A1526"), Color.parseColor("#EC050B16")});
+                new int[]{Color.parseColor("#F00A1526"), Color.parseColor("#F0050B16")});
         bg.setCornerRadius(dp(26));
-        bg.setStroke(Math.max(2, dp(1)), Color.argb(170, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        bg.setStroke(dp(1), Color.argb(175, Color.red(accent), Color.green(accent), Color.blue(accent)));
         panel.setBackground(bg);
     }
 
@@ -111,12 +110,8 @@ public class FolderOverlayView extends FrameLayout {
             lp.height = dp(94);
             lp.setMargins(dp(1), dp(4), dp(1), dp(4));
             iconView.setOnClickListener(v -> {
-                iconView.playJellyShake(JellyShakeAnimation.MODE_ALL_FOUR_CORNERS);
-                iconView.startAnimation(new ClickIconAnim(iconView));
-                postDelayed(() -> {
-                    close();
-                    if (listener != null) listener.onAppClick(child, iconView);
-                }, 160L);
+                if (listener != null) listener.onAppClick(child, iconView);
+                close();
             });
             iconView.setOnLongClickListener(v -> {
                 if (listener != null && currentFolder != null) {
@@ -129,10 +124,16 @@ public class FolderOverlayView extends FrameLayout {
             grid.addView(iconView, lp);
         }
 
+        animate().cancel();
+        panel.animate().cancel();
         setVisibility(VISIBLE);
-        setAlpha(1f);
-        panel.setAlpha(1f);
-        panel.startAnimation(new QuickInOutAnimation(panel, true, 250L));
+        setAlpha(0f);
+        panel.setScaleX(0.75f);
+        panel.setScaleY(0.75f);
+        panel.setAlpha(0f);
+        animate().alpha(1f).setDuration(180L).start();
+        panel.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(260L).setInterpolator(new OvershootInterpolator(1.25f)).start();
     }
 
     public void close() {
@@ -144,17 +145,15 @@ public class FolderOverlayView extends FrameLayout {
                 listener.onFolderRenamed(currentFolder, newTitle);
             }
         }
-        QuickInOutAnimation out = new QuickInOutAnimation(panel, false, 220L);
-        out.setAnimationListener(new Animation.AnimationListener() {
-            @Override public void onAnimationStart(Animation a) {}
-            @Override public void onAnimationRepeat(Animation a) {}
-            @Override public void onAnimationEnd(Animation a) {
-                panel.clearAnimation();
-                setVisibility(GONE);
-                currentFolder = null;
-            }
-        });
-        panel.startAnimation(out);
+        animate().cancel();
+        panel.animate().cancel();
+        animate().alpha(0f).setDuration(170L).start();
+        panel.animate().scaleX(0.78f).scaleY(0.78f).alpha(0f)
+                .setDuration(170L).setInterpolator(new AccelerateInterpolator(1.2f))
+                .withEndAction(() -> {
+                    setVisibility(GONE);
+                    currentFolder = null;
+                }).start();
     }
 
     public boolean isOpen() {
