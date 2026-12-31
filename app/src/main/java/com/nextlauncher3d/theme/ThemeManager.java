@@ -37,7 +37,7 @@ public class ThemeManager {
     private static final String KEY_DOCK_SLOT_PREFIX = "dock_slot_app_";
     private static final String KEY_WIN_SHADE = "windows_shade_enabled";
     private static final String KEY_GLOBAL_SHADE = "global_shade_service_enabled";
-    private static final String KEY_HIDE_SYS_STATUS = "hide_system_status_bar";
+    private static final String KEY_HIDE_SYS_STATUS = "hide_system_status_bar_v7";
 
     public static final int DOCK_STYLE_CLEAN = 0;      // Pure simple icons — NO box, NO border, NO glass!
     public static final int DOCK_STYLE_IOS_GLASS = 1;  // Frosted iOS Glass 3D Dock with lifting lens orb!
@@ -219,7 +219,7 @@ public class ThemeManager {
     public boolean isGlobalShadeEnabled() { return prefs.getBoolean(KEY_GLOBAL_SHADE, false); }
     public void setGlobalShadeEnabled(boolean on) { prefs.edit().putBoolean(KEY_GLOBAL_SHADE, on).apply(); }
 
-    public boolean isHideSystemStatusBar() { return prefs.getBoolean(KEY_HIDE_SYS_STATUS, true); }
+    public boolean isHideSystemStatusBar() { return prefs.getBoolean(KEY_HIDE_SYS_STATUS, false); }
     public void setHideSystemStatusBar(boolean on) { prefs.edit().putBoolean(KEY_HIDE_SYS_STATUS, on).apply(); }
 
     public int[] getOpenAnimRes() {

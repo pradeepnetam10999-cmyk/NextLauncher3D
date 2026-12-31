@@ -109,6 +109,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private HomeLongPressSheet longPressSheet;
     private AppLaunchOverlayView launchOverlay;
     private View topPullHandle;
+    private View statusScrim;
+    private TextView topSettingsBtn;
 
     private final List<LauncherItem> allApps = new ArrayList<>();
     private final List<List<LauncherItem>> pages = new ArrayList<>();
@@ -116,7 +118,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private final List<WidgetEntry> widgetEntries = new ArrayList<>();
 
     private boolean isEditMode = false;
-    private boolean isLaunchingApp = false;
+    private boolean isActivityPaused = false;
+    private long lastLaunchTapMs = 0L;
+    private int liveTopInset = 0;
+    private int liveBottomInset = 0;
     private int batteryPct = 100;
     private boolean isCharging = false;
 
@@ -180,13 +185,47 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         liveSceneView = new LiveSceneView(this);
         root.addView(liveSceneView, matchParent());
 
+        // Subtle dark gradient scrim directly behind system status bar so clock/network/battery % stay crystal-clear
+        liveTopInset = getStatusBarHeight();
+        liveBottomInset = getNavBarHeight();
+        statusScrim = new View(this);
+        GradientDrawable scrimBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.argb(145, 0, 0, 0), Color.TRANSPARENT});
+        statusScrim.setBackground(scrimBg);
+        root.addView(statusScrim, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, liveTopInset + dp(22), Gravity.TOP));
+
         LinearLayout chrome = new LinearLayout(this);
         chrome.setOrientation(LinearLayout.VERTICAL);
         chrome.setClipChildren(false);
-        chrome.setPadding(0, getStatusBarHeight() + dp(4), 0, getNavBarHeight() + dp(8));
+        chrome.setPadding(0, liveTopInset + dp(4), 0, liveBottomInset + dp(8));
+
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = getStatusBarHeight();
+            int bot = getNavBarHeight();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Insets sys = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                top = sys.top;
+                bot = sys.bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bot = insets.getSystemWindowInsetBottom();
+            }
+            if (!tm.isHideSystemStatusBar() && top <= 0) top = getStatusBarHeight();
+            liveTopInset = Math.max(0, top);
+            liveBottomInset = Math.max(0, bot);
+            chrome.setPadding(0, liveTopInset + dp(4), 0, liveBottomInset + dp(8));
+            if (statusScrim != null && statusScrim.getLayoutParams() != null) {
+                statusScrim.getLayoutParams().height = liveTopInset + dp(22);
+                statusScrim.requestLayout();
+            }
+            return insets;
+        });
 
         FrameLayout topBar = new FrameLayout(this);
-        topBar.setPadding(dp(16), dp(2), dp(16), dp(2));
+        topBar.setPadding(dp(14), dp(2), dp(14), dp(2));
 
         // Generous invisible touch zone wrapping a sleek centered pill bar for opening Windows Shade
         FrameLayout pullZone = new FrameLayout(this);
@@ -202,9 +241,29 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         phBg.setColor(Color.argb(170, 255, 255, 255));
         phBg.setCornerRadius(dp(4));
         pillVisual.setBackground(phBg);
-        pullZone.addView(pillVisual, new FrameLayout.LayoutParams(dp(48), dp(4), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        pullZone.addView(pillVisual, new FrameLayout.LayoutParams(dp(48), dp(4), Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL));
         topPullHandle = pullZone;
-        topBar.addView(topPullHandle, new FrameLayout.LayoutParams(dp(150), dp(26), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        topBar.addView(topPullHandle, new FrameLayout.LayoutParams(dp(150), dp(30), Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL));
+
+        // Always-accessible subtle Settings shortcut pill in top-right corner
+        topSettingsBtn = new TextView(this);
+        topSettingsBtn.setText("⚙");
+        topSettingsBtn.setTextColor(Color.WHITE);
+        topSettingsBtn.setTextSize(15f);
+        topSettingsBtn.setGravity(Gravity.CENTER);
+        topSettingsBtn.setClickable(true);
+        topSettingsBtn.setFocusable(true);
+        topSettingsBtn.setContentDescription("Launcher Settings");
+        GradientDrawable setBg = new GradientDrawable();
+        setBg.setColor(Color.argb(115, 8, 18, 34));
+        setBg.setCornerRadius(dp(16));
+        setBg.setStroke(dp(1), Color.argb(120, 255, 255, 255));
+        topSettingsBtn.setBackground(setBg);
+        topSettingsBtn.setOnClickListener(v -> {
+            sfx.playTap();
+            openSettings();
+        });
+        topBar.addView(topSettingsBtn, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.END | Gravity.CENTER_VERTICAL));
 
         editDoneBtn = new TextView(this);
         editDoneBtn.setText("✓  DONE EDITING");
@@ -388,10 +447,14 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private void openSettings() {
-        Intent i = new Intent(this, SettingsActivity.class);
-        startActivityForResult(i, REQ_SETTINGS);
-        int[] enter = tm.getOpenAnimRes();
-        overridePendingTransition(enter[0], enter[1]);
+        try {
+            Intent i = new Intent(this, SettingsActivity.class);
+            startActivityForResult(i, REQ_SETTINGS);
+            int[] enter = tm.getOpenAnimRes();
+            overridePendingTransition(enter[0], enter[1]);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not open Settings: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private Rect rectOf(View v) {
@@ -464,16 +527,53 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private void applyStatusBarVisibility() {
-        View decor = getWindow().getDecorView();
-        if (tm.isHideSystemStatusBar()) {
-            decor.setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        Window window = getWindow();
+        View decor = window.getDecorView();
+        boolean hide = tm.isHideSystemStatusBar();
+
+        if (statusScrim != null) {
+            statusScrim.setVisibility(hide ? View.GONE : View.VISIBLE);
+        }
+
+        if (hide) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(false);
+                android.view.WindowInsetsController ctrl = window.getInsetsController();
+                if (ctrl != null) {
+                    ctrl.hide(android.view.WindowInsets.Type.statusBars());
+                    ctrl.setSystemBarsBehavior(
+                            android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            } else {
+                decor.setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            }
         } else {
-            decor.setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                window.setStatusBarColor(Color.TRANSPARENT);
+                window.setNavigationBarColor(Color.TRANSPARENT);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(false);
+                android.view.WindowInsetsController ctrl = window.getInsetsController();
+                if (ctrl != null) {
+                    ctrl.show(android.view.WindowInsets.Type.statusBars()
+                            | android.view.WindowInsets.Type.navigationBars());
+                    // Crisp white icons (clock, network, Wi-Fi, battery %) on dark launcher backdrop
+                    ctrl.setSystemBarsAppearance(0,
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                }
+            } else {
+                decor.setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            }
         }
     }
 
@@ -492,9 +592,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     private void configureEdgeToEdgeWindow() {
         Window window = getWindow();
-        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             window.setStatusBarColor(Color.TRANSPARENT);
             window.setNavigationBarColor(Color.TRANSPARENT);
         }
@@ -726,13 +827,15 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private void onWorkspaceIconClick(LauncherItem item, IconView iv) {
-        if (isLaunchingApp) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastLaunchTapMs < 260L) return;
         if (isEditMode) { iv.playElasticPop(0); return; }
 
         Rect r = rectOf(iv);
-        liveSceneView.triggerPulse(r.exactCenterX(), r.exactCenterY());
+        if (liveSceneView != null) liveSceneView.triggerPulse(r.exactCenterX(), r.exactCenterY());
 
         if (item.isFolder()) {
+            lastLaunchTapMs = now;
             sfx.playDrawer();
             folderOverlay.open(item, r);
         } else {
@@ -742,15 +845,14 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     private void launchAppWithAnimation(LauncherItem item, View sourceView) {
         if (item == null) return;
-        if (isLaunchingApp) {
-            // Failsafe: never allow launch lock to wedge future taps!
-            isLaunchingApp = false;
-            launchOverlay.forceHide();
-        }
-        isLaunchingApp = true;
-        sfx.playTap();
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastLaunchTapMs < 260L) return;
+        lastLaunchTapMs = now;
 
+        sfx.playTap();
         Rect srcRect = rectOf(sourceView);
+        long openDur = tm.getAppOpenDurationMs();
+
         launchOverlay.playOpen(srcRect, item.icon, tm, () -> {
             boolean started = false;
             int[] anims = tm.getOpenAnimRes();
@@ -770,24 +872,24 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                     started = true;
                 } catch (Exception ignored) {}
             }
-            // 2. Fallback: PackageManager default launch intent
+            // 2. Fallback: Explicit component without ActivityOptions
+            if (!started && item.packageName != null && item.activityName != null && !item.activityName.isEmpty()) {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_MAIN);
+                    intent.addCategory(Intent.CATEGORY_LAUNCHER);
+                    intent.setComponent(new ComponentName(item.packageName, item.activityName));
+                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                    startActivity(intent);
+                    started = true;
+                } catch (Exception ignored) {}
+            }
+            // 3. Fallback: PackageManager default launch intent
             if (!started && item.packageName != null) {
                 try {
                     Intent fallback = getPackageManager().getLaunchIntentForPackage(item.packageName);
                     if (fallback != null) {
                         fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(fallback, opts);
-                        started = true;
-                    }
-                } catch (Exception ignored) {}
-            }
-            // 3. Final fallback: without ActivityOptions
-            if (!started && item.packageName != null) {
-                try {
-                    Intent last = getPackageManager().getLaunchIntentForPackage(item.packageName);
-                    if (last != null) {
-                        last.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(last);
+                        startActivity(fallback);
                         started = true;
                     }
                 } catch (Exception ignored) {}
@@ -796,8 +898,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             if (!started) {
                 launchOverlay.forceHide();
                 Toast.makeText(this, "Cannot open " + item.title, Toast.LENGTH_SHORT).show();
+            } else {
+                // If target app failed to take foreground for any OS reason, auto-clear overlay cleanly
+                launchOverlay.scheduleSafetyAutoHide(Math.max(1200L, openDur + 600L), () -> !isActivityPaused);
             }
-            isLaunchingApp = false;
         });
     }
 
@@ -1022,25 +1126,43 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     @Override
     protected void onResume() {
         super.onResume();
-        isLaunchingApp = false;
-        applyThemeAndPerfSettings();
-        if (!allApps.isEmpty()) applyDockCustomApps();
+        isActivityPaused = false;
+        try { applyThemeAndPerfSettings(); } catch (Exception ignored) {}
+        if (allApps.isEmpty()) {
+            try { loadAppsAndBuildWorkspace(false); } catch (Exception ignored) {}
+        } else {
+            applyDockCustomApps();
+        }
         if (clockWidget != null) clockWidget.setTicking(true);
         if (liveSceneView != null) liveSceneView.setActive(true);
-        registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (sensorManager != null && accelSensor != null && tm.isTiltParallax()) {
-            sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
-        }
+        try {
+            IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(batteryReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(batteryReceiver, f);
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (sensorManager != null && accelSensor != null && tm.isTiltParallax()) {
+                sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
+            }
+        } catch (Exception ignored) {}
         if (launchOverlay != null && launchOverlay.hasPendingClose()) {
             int[] close = tm.getCloseAnimRes();
-            overridePendingTransition(close[0], close[1]);
+            try { overridePendingTransition(close[0], close[1]); } catch (Exception ignored) {}
             launchOverlay.playClose(tm, this::playElasticWave);
+        } else if (launchOverlay != null && launchOverlay.getVisibility() == View.VISIBLE) {
+            launchOverlay.forceHide();
         }
     }
 
     @Override
     protected void onPause() {
-        if (sensorManager != null) sensorManager.unregisterListener(this);
+        isActivityPaused = true;
+        if (sensorManager != null) {
+            try { sensorManager.unregisterListener(this); } catch (Exception ignored) {}
+        }
         try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
         if (clockWidget != null) clockWidget.setTicking(false);
         if (liveSceneView != null) liveSceneView.setActive(false);
@@ -1055,37 +1177,45 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        // ONLY intercept Windows Shade pull-down when the finger STARTS in the very top strip!
+        // Normal taps & gestures on app icons, widgets, and dock buttons pass through 100% untouched.
         if (tm != null && tm.isWindowsShadeEnabled()
                 && windowsShade != null && !windowsShade.isOpen()
                 && !appDrawer.isOpen() && !folderOverlay.isOpen()
                 && !widgetPicker.isOpen() && !dockAppPicker.isOpen()
                 && !longPressSheet.isOpen() && !isEditMode) {
+            int topStripLimit = Math.max(dp(44), liveTopInset + dp(40));
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     pullDownX = ev.getRawX();
                     pullDownY = ev.getRawY();
                     pullingShade = false;
-                    if (pullVelocity != null) pullVelocity.recycle();
-                    pullVelocity = VelocityTracker.obtain();
-                    pullVelocity.addMovement(ev);
+                    if (pullVelocity != null) {
+                        pullVelocity.recycle();
+                        pullVelocity = null;
+                    }
+                    if (pullDownY <= topStripLimit) {
+                        pullVelocity = VelocityTracker.obtain();
+                        pullVelocity.addMovement(ev);
+                    }
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (pullVelocity != null) pullVelocity.addMovement(ev);
-                    float dx = Math.abs(ev.getRawX() - pullDownX);
-                    float dy = ev.getRawY() - pullDownY;
-                    boolean fromTopEdge = pullDownY < (getStatusBarHeight() + dp(56));
-                    float minPull = fromTopEdge ? dp(26) : dp(64);
-                    if (!pullingShade && dy > minPull && dy > dx * 2.0f) {
-                        pullingShade = true;
-                        windowsShade.beginPullDrag();
-                        MotionEvent cancel = MotionEvent.obtain(ev);
-                        cancel.setAction(MotionEvent.ACTION_CANCEL);
-                        super.dispatchTouchEvent(cancel);
-                        cancel.recycle();
-                    }
-                    if (pullingShade) {
-                        windowsShade.updatePullDrag(dy);
-                        return true;
+                    if (pullDownY <= topStripLimit) {
+                        if (pullVelocity != null) pullVelocity.addMovement(ev);
+                        float dx = Math.abs(ev.getRawX() - pullDownX);
+                        float dy = ev.getRawY() - pullDownY;
+                        if (!pullingShade && dy > dp(24) && dy > dx * 1.8f) {
+                            pullingShade = true;
+                            windowsShade.beginPullDrag();
+                            MotionEvent cancel = MotionEvent.obtain(ev);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
+                        }
+                        if (pullingShade) {
+                            windowsShade.updatePullDrag(dy);
+                            return true;
+                        }
                     }
                     break;
                 case MotionEvent.ACTION_UP:

@@ -87,17 +87,16 @@ public class WindowsShadeOverlayService extends Service {
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
 
-        // Thin centered top-edge touch strip (leaves sides free so users can still pull system shade if desired!)
+        // Thin centered top-edge transparent strip (leaves status bar icons 100% clear & visible!)
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                dp(160), dp(14), type,
+                dp(140), dp(10), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
 
         edgeHandle = new View(this);
-        edgeHandle.setBackgroundColor(Color.argb(60, 0, 229, 255));
+        edgeHandle.setBackgroundColor(Color.TRANSPARENT);
         edgeHandle.setOnTouchListener((v, ev) -> {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:

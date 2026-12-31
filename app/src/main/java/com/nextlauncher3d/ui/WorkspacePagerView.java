@@ -132,7 +132,7 @@ public class WorkspacePagerView extends ViewGroup {
             case MotionEvent.ACTION_MOVE:
                 float dx = Math.abs(ev.getX() - downX);
                 float dy = Math.abs(ev.getY() - downY);
-                if (dx > touchSlop && dx > dy * 1.15f) {
+                if (dx > touchSlop * 1.25f && dx > dy * 1.35f) {
                     isDragging = true;
                     lastMotionX = ev.getX();
                     setPageHardwareLayers(true);

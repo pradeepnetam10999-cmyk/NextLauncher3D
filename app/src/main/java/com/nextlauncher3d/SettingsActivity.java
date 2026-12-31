@@ -58,6 +58,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        configureVisibleStatusBar();
         tm = new ThemeManager(this);
         accent = tm.getAccentColor();
 
@@ -67,6 +68,20 @@ public class SettingsActivity extends Activity {
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setPadding(dp(16), getStatusBarHeight() + dp(10), dp(16), dp(20));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = getStatusBarHeight();
+            int bot = dp(16);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                android.graphics.Insets sys = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                top = Math.max(dp(20), sys.top);
+                bot = Math.max(dp(16), sys.bottom + dp(8));
+            } else {
+                top = Math.max(dp(20), insets.getSystemWindowInsetTop());
+                bot = Math.max(dp(16), insets.getSystemWindowInsetBottom() + dp(8));
+            }
+            shell.setPadding(dp(16), top + dp(10), dp(16), bot);
+            return insets;
+        });
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -444,7 +459,7 @@ public class SettingsActivity extends Activity {
                 Toast.makeText(this, "Grant 'Display over other apps' below first!", Toast.LENGTH_LONG).show();
             }
         });
-        addSwitchRow(winCard, "Hide System Status Bar on Home", tm.isHideSystemStatusBar(), checked -> {
+        addSwitchRow(winCard, "Hide System Status Bar (Off = show clock/network/battery %)", tm.isHideSystemStatusBar(), checked -> {
             tm.setHideSystemStatusBar(checked);
             setResult(RESULT_OK);
         });
@@ -573,7 +588,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v4.0.0 True 3D Fluid\n7 Live 3D Transitions • AppWidgets • Custom Wallpaper");
+        ver.setText("Next Launcher 3D  •  v7.0.0 Crystal & Solid\nSystem Status Bar • Bulletproof Touch • 3D Fluid • Windows Shade");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);
@@ -766,6 +781,26 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (content != null) renderAllSections();
+    }
+
+    private void configureVisibleStatusBar() {
+        android.view.Window window = getWindow();
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setStatusBarColor(Color.parseColor("#060C18"));
+            window.setNavigationBarColor(Color.parseColor("#060C18"));
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            android.view.WindowInsetsController ctrl = window.getInsetsController();
+            if (ctrl != null) {
+                ctrl.show(android.view.WindowInsets.Type.statusBars()
+                        | android.view.WindowInsets.Type.navigationBars());
+                ctrl.setSystemBarsAppearance(0,
+                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            }
+        }
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }

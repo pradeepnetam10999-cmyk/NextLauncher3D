@@ -1,32 +1,41 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v6.0.0 — Global Windows Shade & iOS Glass 3D)
+# Next Launcher 3D (v7.0.0 — Crystal Status & Bulletproof Touch)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v6.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v6.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v6.0.apk)**
+## 📥 Download Latest APK (v7.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v7.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v7.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's Fixed & New in v6.0.0
-1. **Home Screen App Opening Bug Fixed!**
-   - Fixed the overly aggressive swipe-down intercept threshold in `dispatchTouchEvent` that was cancelling icon taps on slight thumb movement (`dp(64)` mid-screen, `dp(26)` from top edge!).
-   - Added a **failsafe launch Handler** inside `AppLaunchOverlayView` + **3-tier fallback launcher** (explicit ComponentName → `getLaunchIntentForPackage` → no-options fallback) so **every single app opens 100% reliably**!
-2. **Slower, Silky App Closing Animation**
-   - Switched closing animation to a smooth graceful `PathInterpolator(0.22, 0.0, 0.25, 1.0)` curve with **~20% longer close duration** (`0.95s` open / `1.15s` close default on `Lush Feel`, plus `Snappy`, `Smooth`, and `Cinematic`) and extended XML close durations (`520–620ms`).
-3. **Global Full-Featured Windows 10 Mobile Action Center**
-   - **Works OVER ALL APPS** via background `WindowsShadeOverlayService` (`TYPE_APPLICATION_OVERLAY` top-edge pull strip — enable inside **Settings → Windows Shade & Permissions**!).
-   - **16 real Metro 4×4 tiles** with 3D press tilt & real **1-click toggles** (`Flashlight`, `Rotation Lock`, `Auto Brightness`, `Quiet Hours/DND`, `Sound/Vibrate/Silent`, `Wi-Fi`, `Bluetooth`, `Camera`, `Airplane`, `Hotspot`, `Location`, `Battery Saver`, `Cast`, `Launcher Settings`).
-   - Live **Brightness** & **Volume** sliders, automatic **System Navigation Bar / Status Bar `WindowInsets` awareness**, **Hide System Status Bar on Home** toggle, expandable notification cards (`⌄`), single **`✕` dismiss**, and cascading **`CLEAR ALL ✕`**!
-   - *(Honest Android note: On unrooted Android, only the OS can permanently disable the built-in system shade globally. With `Display Over Other Apps`, pulling from the top center edge opens Windows Shade over any app.)*
-4. **Redesigned Dock: Pure Clean Dock & Customizable iOS Glass 3D Dock**
-   - **`Clean Dock (No Box / No Glass)`**: Pure floating app icons — **zero box, zero border, zero glass, zero orb**.
-   - **`iOS Glass 3D Dock`**: Frosted translucent iOS glass capsule with specular top hairline rim, lifting frosted orb lens, AND live **Glass Opacity** & **Corner Roundness** sliders in Settings!
-5. **Live Permissions Hub in Settings**
-   - Shows real-time `✅ / ⚠` status & 1-tap access for `Display Over Other Apps`, `Notification Access`, `Modify System Settings`, and `Do Not Disturb Access`.
+## ✨ What's Fixed in v7.0.0
+1. **System Status Bar Restored by Default!**
+   - Fixed the bug where `Hide System Status Bar` defaulted to `true` (hiding clock, Wi-Fi, 5G/signal, battery icon + %, and notification icons!).
+   - Switched to a fresh `hide_system_status_bar_v7` key defaulting to **`false`**, added proper Android 11–15 **`WindowInsetsController`** support with **crisp bright white icons**, and added a subtle dark top gradient scrim so clock, network, and battery percentage stay clearly readable on ANY wallpaper!
+   - Made the optional Global Shade top edge strip thin (`10dp`) and completely **transparent** so nothing ever covers the status bar.
+2. **Home Screen App Clicks Fixed Definitively!**
+   - **Stopped global mid-screen `dispatchTouchEvent` interception**: Windows Shade pull-down now ONLY triggers when starting at the very top strip (`liveTopInset + 40dp`), so taps on app icons, widgets, and dock buttons are **never canceled**!
+   - **Replaced sticky `isLaunchingApp` boolean lock** with a clean `260ms` double-tap debounce (`lastLaunchTapMs`) so icons can never become permanently unresponsive.
+   - **Snappier, safer launch overlay**: Triggers launch at `42%` (max `420ms` failsafe), includes a 3-tier launch fallback, and auto-hides cleanly if the OS keeps Home visible.
+   - **Live `WindowInsets` instead of `FLAG_LAYOUT_NO_LIMITS`**: The Dock (`Home`, `Phone`, `Apps`, `Search`, `Settings`) now ALWAYS sits cleanly above the 3-button or gesture navigation bar on every Android 13–15 device.
+   - **Android 14/15 (`targetSdk 35`) hardened lifecycle**: Safe `RECEIVER_NOT_EXPORTED` receiver registration, wrapped sensor/widget/settings calls, and empty-app-list auto-reload in `onResume()`.
+   - Slightly more tap-forgiving swipe threshold inside `WorkspacePagerView`.
+3. **Launcher Settings Always Visible & Accessible (3 Ways!)**
+   - Added a crisp, subtle **`⚙` Settings button** in the top-right corner of the Home Screen.
+   - Plus **`⚙ Settings`** inside the Dock (safely above the navigation bar).
+   - Plus **long-press empty space** on the Home Screen → `⚙ Settings`.
+
+## 📋 Previous Features Retained
+- Complete origin-based App Opening & slower silky Closing Animations (`6` styles, `4` speed presets)
+- `7` true perspective 3D Home Screen page transitions with live preview
+- Real Android `AppWidgetHost` + built-in HUD Clock, RAM Monitor & Quick Controls
+- Custom Gallery / System Wallpaper + `8` HD 3D themes
+- Original Icons (default) + `4` optional 3D icon shapes
+- `Clean Dock` (borderless) & customizable `iOS Glass 3D Dock` (opacity + roundness sliders, long-press any slot to swap)
+- Full-featured Windows 10 Mobile Action Center (`16` tiles, Brightness/Volume sliders, live grouped notifications, Clear All cascade)
 
 ## 🛠️ Build Offline
 ```bash

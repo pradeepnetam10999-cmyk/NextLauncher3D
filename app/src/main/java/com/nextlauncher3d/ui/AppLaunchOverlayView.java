@@ -42,6 +42,7 @@ public class AppLaunchOverlayView extends FrameLayout {
     private boolean hasPendingClose = false;
     private ValueAnimator animator;
     private Runnable failsafeLaunch;
+    private Runnable safetyAutoHide;
 
     public AppLaunchOverlayView(Context context) {
         super(context);
@@ -77,6 +78,10 @@ public class AppLaunchOverlayView extends FrameLayout {
             mainHandler.removeCallbacks(failsafeLaunch);
             failsafeLaunch = null;
         }
+        if (safetyAutoHide != null) {
+            mainHandler.removeCallbacks(safetyAutoHide);
+            safetyAutoHide = null;
+        }
         if (animator != null) {
             animator.cancel();
             animator = null;
@@ -85,6 +90,21 @@ public class AppLaunchOverlayView extends FrameLayout {
 
     public boolean hasPendingClose() {
         return hasPendingClose;
+    }
+
+    public void scheduleSafetyAutoHide(long delayMs, java.util.concurrent.Callable<Boolean> stillVisibleOnHome) {
+        if (safetyAutoHide != null) mainHandler.removeCallbacks(safetyAutoHide);
+        safetyAutoHide = () -> {
+            safetyAutoHide = null;
+            try {
+                if (Boolean.TRUE.equals(stillVisibleOnHome.call())) {
+                    forceHide();
+                }
+            } catch (Exception ignored) {
+                forceHide();
+            }
+        };
+        mainHandler.postDelayed(safetyAutoHide, delayMs);
     }
 
     public void forceHide() {
@@ -139,9 +159,9 @@ public class AppLaunchOverlayView extends FrameLayout {
             }
         };
 
-        // Failsafe guarantees the app ALWAYS opens even if Animator Scale is set to 0 in Developer Options!
+        // Failsafe guarantees the app ALWAYS opens promptly even if Animator Scale is 0!
         failsafeLaunch = fireLaunch;
-        mainHandler.postDelayed(failsafeLaunch, Math.min(dur, 900L));
+        mainHandler.postDelayed(failsafeLaunch, Math.min(dur, 420L));
 
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
         va.setDuration(dur);
@@ -187,7 +207,7 @@ public class AppLaunchOverlayView extends FrameLayout {
             glowRing.setScaleY(0.6f + 1.8f * ct);
             glowRing.setAlpha(1f - ct * 0.65f);
 
-            if (ct >= 0.70f) fireLaunch.run();
+            if (ct >= 0.42f) fireLaunch.run();
         });
 
         va.addListener(new AnimatorListenerAdapter() {

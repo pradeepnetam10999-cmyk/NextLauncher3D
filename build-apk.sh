@@ -23,8 +23,8 @@ sed 's/<manifest /<manifest package="com.nextlauncher3d" /' "$APP/src/main/Andro
   --java "$OUT/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 6 \
-  --version-name "6.0.0" \
+  --version-code 7 \
+  --version-name "7.0.0" \
   --auto-add-overlay \
   "$OUT/res/compiled.zip"
 
@@ -38,10 +38,12 @@ cp "$OUT/unsigned.apk" "$OUT/unaligned.apk"
 zip -j "$OUT/unaligned.apk" "$OUT/dex/classes.dex" >/dev/null
 "$BUILD_TOOLS/zipalign" -f 4 "$OUT/unaligned.apk" "$OUT/aligned.apk"
 
-KEYSTORE="$OUT/debug.keystore"
-keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias androiddebugkey \
-  -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-  -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+KEYSTORE="$ROOT_DIR/debug.keystore"
+if [ ! -f "$KEYSTORE" ]; then
+  keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias androiddebugkey \
+    -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+fi
 
 APK_OUT="$APP/build/outputs/apk/debug/app-debug.apk"
 "$BUILD_TOOLS/apksigner" sign \
