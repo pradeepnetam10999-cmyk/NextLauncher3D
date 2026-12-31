@@ -9,17 +9,17 @@ import com.nextlauncher3d.R;
 import java.io.File;
 
 /**
- * Central preference engine for Next Launcher 3D v4.0 ("True 3D Fluid"):
- * - 8 HD 3D Wallpaper & Accent Themes + Custom Gallery Wallpaper + System Wallpaper mode
- * - 6 Complete App Open & Close Animation Styles (+ 4 speed presets incl. 1.0s Lush!)
- * - 7 Dramatic Real 3D Home Page Transitions
- * - 5 Icon Shapes (including pure untouched "Original Icon")
- * - Widgets & Performance settings
+ * Central preference engine for Next Launcher 3D v6.0 ("Global Shade & iOS Glass 3D"):
+ * - 8 HD 3D Themes + Custom Gallery Wallpaper + System Wallpaper mode
+ * - Complete App Open/Close Animations with generous smooth close feel (no abrupt cut!)
+ * - 7 True 3D Page Transitions
+ * - Dock Styles: Pure Clean Dock (no box/no glass) & Customizable iOS Glass 3D Dock
+ * - Global Windows Shade Over All Apps + Hide System Status Bar on Home toggle
  */
 public class ThemeManager {
-    private static final String PREFS = "next_launcher_3d_v4_prefs";
+    private static final String PREFS = "next_launcher_3d_v6_prefs";
     private static final String KEY_THEME = "theme_index";
-    private static final String KEY_WP_MODE = "wallpaper_mode"; // 0=Built-in Theme, 1=Custom Photo, 2=System Wallpaper
+    private static final String KEY_WP_MODE = "wallpaper_mode";
     private static final String KEY_CUSTOM_WP_PATH = "custom_wallpaper_path";
     private static final String KEY_TRANSITION = "page_transition_mode";
     private static final String KEY_APP_ANIM = "app_open_close_anim";
@@ -32,21 +32,24 @@ public class ThemeManager {
     private static final String KEY_PERF_BOOST = "performance_boost_mode";
     private static final String KEY_WIDGET_LIST = "home_widgets_json";
     private static final String KEY_DOCK_STYLE = "dock_style_mode";
+    private static final String KEY_DOCK_GLASS_ALPHA = "dock_glass_alpha";
+    private static final String KEY_DOCK_RADIUS_DP = "dock_radius_dp";
     private static final String KEY_DOCK_SLOT_PREFIX = "dock_slot_app_";
     private static final String KEY_WIN_SHADE = "windows_shade_enabled";
+    private static final String KEY_GLOBAL_SHADE = "global_shade_service_enabled";
+    private static final String KEY_HIDE_SYS_STATUS = "hide_system_status_bar";
 
-    public static final int DOCK_STYLE_CLEAN = 0;
-    public static final int DOCK_STYLE_3D_MORPH = 1;
+    public static final int DOCK_STYLE_CLEAN = 0;      // Pure simple icons — NO box, NO border, NO glass!
+    public static final int DOCK_STYLE_IOS_GLASS = 1;  // Frosted iOS Glass 3D Dock with lifting lens orb!
     public static final String[] DOCK_STYLE_NAMES = {
-            "Clean Dock (Minimal Flat Glass)",
-            "3D Morph Dock (Lifting Orb UX)"
+            "Clean Dock (No Box / No Glass)",
+            "iOS Glass 3D Dock (Frosted & Customizable)"
     };
 
     public static final int WP_MODE_THEME = 0;
     public static final int WP_MODE_CUSTOM = 1;
     public static final int WP_MODE_SYSTEM = 2;
 
-    // Complete App Opening & Closing animation presets
     public static final int APP_ANIM_SPRING_ZOOM = 0;
     public static final int APP_ANIM_IOS_FLUID = 1;
     public static final int APP_ANIM_CARD_SLIDE = 2;
@@ -64,21 +67,24 @@ public class ThemeManager {
     };
 
     public static final String[] APP_ANIM_DESCS = {
-            "Originates from exact tapped icon with smooth damped spring bounce all the way open & back",
-            "Silky bottom-up full-screen expand & rounded-corner morph from icon to app & reverse",
+            "Smooth spring expand from exact icon & lush slow spring collapse back inside",
+            "Silky bottom-up full-screen expand & rounded-corner morph from icon & reverse",
             "Layered peeking card slides sideways with 3D depth scaling on open & close",
-            "Glowing circular orb bursts straight out of the tapped icon & contracts back inside",
-            "Classic Next Launcher 3D perspective flip open & fold back to icon",
-            "Minimal ultra-fast zero-overshoot scale + fade transition"
+            "Glowing circular orb bursts out of tapped icon & slowly contracts back inside",
+            "Classic Next Launcher 3D perspective flip open & smooth fold back to icon",
+            "Minimal clean fade + scale transition"
     };
 
-    // Speed presets — default is Smooth (1.0x ~550ms) and users can pick Lush 1.0s!
+    // Rich smooth durations — closing is intentionally ~20% slower so you FEEL the close animation!
     public static final String[] SPEED_NAMES = {
-            "Snappy (0.4s)", "Smooth (0.65s)", "Lush 1s (1.0s)", "Cinematic (1.3s)"
+            "Snappy (0.45s / 0.55s)",
+            "Smooth (0.70s / 0.85s)",
+            "Lush Feel (0.95s / 1.15s)",
+            "Cinematic (1.25s / 1.45s)"
     };
-    private static final long[] BASE_OPEN_MS = {400L, 650L, 1000L, 1300L};
+    private static final long[] BASE_OPEN_MS  = {450L, 700L, 950L, 1250L};
+    private static final long[] BASE_CLOSE_MS = {550L, 850L, 1150L, 1450L};
 
-    // Icon shapes — Original Icon clearly supported!
     public static final int SHAPE_ORIGINAL = 0;
     public static final int SHAPE_SQUIRCLE = 1;
     public static final int SHAPE_CIRCLE = 2;
@@ -129,10 +135,8 @@ public class ThemeManager {
         return (i >= 0 && i < THEMES.length) ? i : 0;
     }
     public void setThemeIndex(int idx) {
-        prefs.edit()
-                .putInt(KEY_THEME, Math.max(0, Math.min(THEMES.length - 1, idx)))
-                .putInt(KEY_WP_MODE, WP_MODE_THEME)
-                .apply();
+        prefs.edit().putInt(KEY_THEME, Math.max(0, Math.min(THEMES.length - 1, idx)))
+                .putInt(KEY_WP_MODE, WP_MODE_THEME).apply();
     }
     public ThemeSpec getActiveTheme() { return THEMES[getThemeIndex()]; }
     public int getAccentColor() { return getActiveTheme().accentColor; }
@@ -143,14 +147,10 @@ public class ThemeManager {
 
     public String getCustomWallpaperPath() {
         String p = prefs.getString(KEY_CUSTOM_WP_PATH, null);
-        if (p != null && new File(p).exists()) return p;
-        return null;
+        return (p != null && new File(p).exists()) ? p : null;
     }
     public void setCustomWallpaperPath(String path) {
-        prefs.edit()
-                .putString(KEY_CUSTOM_WP_PATH, path)
-                .putInt(KEY_WP_MODE, WP_MODE_CUSTOM)
-                .apply();
+        prefs.edit().putString(KEY_CUSTOM_WP_PATH, path).putInt(KEY_WP_MODE, WP_MODE_CUSTOM).apply();
     }
 
     public int getAppAnimStyle() {
@@ -160,18 +160,17 @@ public class ThemeManager {
     public void setAppAnimStyle(int style) { prefs.edit().putInt(KEY_APP_ANIM, style).apply(); }
 
     public int getAnimSpeedMode() {
-        int i = prefs.getInt(KEY_ANIM_SPEED, 2); // Default: Lush 1s (1.0s)!
+        int i = prefs.getInt(KEY_ANIM_SPEED, 2); // Default: Lush Feel (0.95s open / 1.15s close!)
         return (i >= 0 && i < SPEED_NAMES.length) ? i : 2;
     }
     public void setAnimSpeedMode(int mode) { prefs.edit().putInt(KEY_ANIM_SPEED, mode).apply(); }
-
     public long getAppOpenDurationMs() { return BASE_OPEN_MS[getAnimSpeedMode()]; }
-    public long getAppCloseDurationMs() { return Math.max(320L, Math.round(BASE_OPEN_MS[getAnimSpeedMode()] * 0.90f)); }
+    public long getAppCloseDurationMs() { return BASE_CLOSE_MS[getAnimSpeedMode()]; }
 
-    public int getTransitionMode() { return prefs.getInt(KEY_TRANSITION, 1); } // Default: 3D Cube so 3D is immediately visible!
+    public int getTransitionMode() { return prefs.getInt(KEY_TRANSITION, 1); }
     public void setTransitionMode(int mode) { prefs.edit().putInt(KEY_TRANSITION, mode).apply(); }
 
-    public int getIconShape() { return prefs.getInt(KEY_ICON_SHAPE, SHAPE_ORIGINAL); } // Default: crisp Original Icon!
+    public int getIconShape() { return prefs.getInt(KEY_ICON_SHAPE, SHAPE_ORIGINAL); }
     public void setIconShape(int shape) { prefs.edit().putInt(KEY_ICON_SHAPE, shape).apply(); }
 
     public boolean isSoundEnabled() { return prefs.getBoolean(KEY_SOUND, false); }
@@ -192,8 +191,16 @@ public class ThemeManager {
     public String getSavedWidgetsJson() { return prefs.getString(KEY_WIDGET_LIST, null); }
     public void setSavedWidgetsJson(String json) { prefs.edit().putString(KEY_WIDGET_LIST, json).apply(); }
 
-    public int getDockStyle() { return prefs.getInt(KEY_DOCK_STYLE, DOCK_STYLE_3D_MORPH); }
+    public int getDockStyle() { return prefs.getInt(KEY_DOCK_STYLE, DOCK_STYLE_IOS_GLASS); }
     public void setDockStyle(int style) { prefs.edit().putInt(KEY_DOCK_STYLE, style).apply(); }
+
+    /** Adjustable iOS glass opacity (35..220) */
+    public int getDockGlassAlpha() { return prefs.getInt(KEY_DOCK_GLASS_ALPHA, 118); }
+    public void setDockGlassAlpha(int alpha) { prefs.edit().putInt(KEY_DOCK_GLASS_ALPHA, Math.max(35, Math.min(220, alpha))).apply(); }
+
+    /** Adjustable iOS glass corner radius in dp (18..42) */
+    public int getDockRadiusDp() { return prefs.getInt(KEY_DOCK_RADIUS_DP, 32); }
+    public void setDockRadiusDp(int dpVal) { prefs.edit().putInt(KEY_DOCK_RADIUS_DP, Math.max(18, Math.min(42, dpVal))).apply(); }
 
     public String getDockSlotAppId(int slot) { return prefs.getString(KEY_DOCK_SLOT_PREFIX + slot, null); }
     public void setDockSlotAppId(int slot, String appId) {
@@ -208,6 +215,12 @@ public class ThemeManager {
 
     public boolean isWindowsShadeEnabled() { return prefs.getBoolean(KEY_WIN_SHADE, true); }
     public void setWindowsShadeEnabled(boolean on) { prefs.edit().putBoolean(KEY_WIN_SHADE, on).apply(); }
+
+    public boolean isGlobalShadeEnabled() { return prefs.getBoolean(KEY_GLOBAL_SHADE, false); }
+    public void setGlobalShadeEnabled(boolean on) { prefs.edit().putBoolean(KEY_GLOBAL_SHADE, on).apply(); }
+
+    public boolean isHideSystemStatusBar() { return prefs.getBoolean(KEY_HIDE_SYS_STATUS, true); }
+    public void setHideSystemStatusBar(boolean on) { prefs.edit().putBoolean(KEY_HIDE_SYS_STATUS, on).apply(); }
 
     public int[] getOpenAnimRes() {
         switch (getAppAnimStyle()) {

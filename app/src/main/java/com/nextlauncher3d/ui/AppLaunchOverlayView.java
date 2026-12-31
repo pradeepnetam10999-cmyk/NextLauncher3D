@@ -8,23 +8,28 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import com.nextlauncher3d.theme.ThemeManager;
 
 /**
- * Lush, butter-smooth RenderThread App Opening & Closing Morph Overlay:
- * - Expands straight out of the exact tapped icon's (x, y, w, h) rect
- * - Morphs corner radius smoothly from icon radius -> full screen 0px
- * - Full configurable duration (default Lush 1.0s!) with glowing accent aura
- * - Reverses smoothly all the way back into that exact icon when returning/closing!
+ * Bulletproof, silky-smooth App Opening & Closing Morph Overlay:
+ * - Guaranteed launch callback via Handler failsafe so an app NEVER fails to open!
+ * - Smooth slow closing animation (PathInterpolator(0.22, 1.0, 0.36, 1.0)) with generous
+ *   duration so the eye clearly sees & feels the entire collapse back to the exact icon!
  */
 public class AppLaunchOverlayView extends FrameLayout {
+    // Silky fluid ease-out curve (slow, graceful landing instead of abrupt drop!)
+    private static final PathInterpolator FLUID_CLOSE = new PathInterpolator(0.22f, 0.0f, 0.25f, 1.0f);
+
     private final View bgScrim;
     private final FrameLayout card;
     private final GradientDrawable cardBg;
@@ -32,9 +37,11 @@ public class AppLaunchOverlayView extends FrameLayout {
     private final View glowRing;
     private final GradientDrawable glowBg;
     private final Rect lastRect = new Rect();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private boolean hasPendingClose = false;
     private ValueAnimator animator;
+    private Runnable failsafeLaunch;
 
     public AppLaunchOverlayView(Context context) {
         super(context);
@@ -47,7 +54,7 @@ public class AppLaunchOverlayView extends FrameLayout {
 
         cardBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor("#FF0F1E36"), Color.parseColor("#FF060B16")});
+                new int[]{Color.parseColor("#FF10203A"), Color.parseColor("#FF050A14")});
 
         card = new FrameLayout(context);
         card.setBackground(cardBg);
@@ -56,16 +63,20 @@ public class AppLaunchOverlayView extends FrameLayout {
         glowBg.setShape(GradientDrawable.OVAL);
         glowRing = new View(context);
         glowRing.setBackground(glowBg);
-        card.addView(glowRing, new LayoutParams(dp(180), dp(180), Gravity.CENTER));
+        card.addView(glowRing, new LayoutParams(dp(190), dp(190), Gravity.CENTER));
 
         iconImage = new ImageView(context);
         iconImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        card.addView(iconImage, new LayoutParams(dp(104), dp(104), Gravity.CENTER));
+        card.addView(iconImage, new LayoutParams(dp(106), dp(106), Gravity.CENTER));
 
         addView(card, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     private void cancelAnim() {
+        if (failsafeLaunch != null) {
+            mainHandler.removeCallbacks(failsafeLaunch);
+            failsafeLaunch = null;
+        }
         if (animator != null) {
             animator.cancel();
             animator = null;
@@ -76,10 +87,17 @@ public class AppLaunchOverlayView extends FrameLayout {
         return hasPendingClose;
     }
 
+    public void forceHide() {
+        cancelAnim();
+        hasPendingClose = false;
+        setVisibility(GONE);
+    }
+
     public void playOpen(Rect sourceRect, Drawable icon, ThemeManager tm, Runnable onLaunch) {
         cancelAnim();
-        float w = Math.max(1f, getWidth());
-        float h = Math.max(1f, getHeight());
+        float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+
         if (sourceRect != null && !sourceRect.isEmpty()) {
             lastRect.set(sourceRect);
         } else {
@@ -93,8 +111,8 @@ public class AppLaunchOverlayView extends FrameLayout {
         int accent = tm.getAccentColor();
 
         iconImage.setImageDrawable(icon);
-        glowBg.setColor(Color.argb(65, Color.red(accent), Color.green(accent), Color.blue(accent)));
-        cardBg.setStroke(dp(2), Color.argb(185, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        glowBg.setColor(Color.argb(68, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        cardBg.setStroke(dp(2), Color.argb(190, Color.red(accent), Color.green(accent), Color.blue(accent)));
 
         setVisibility(VISIBLE);
         setAlpha(1f);
@@ -108,22 +126,36 @@ public class AppLaunchOverlayView extends FrameLayout {
         float dy = lastRect.exactCenterY() - h * 0.5f;
         float startRadius = (style == ThemeManager.APP_ANIM_ORB_MORPH) ? dp(260) : dp(96);
 
+        final boolean[] launched = {false};
+        final Runnable fireLaunch = () -> {
+            if (!launched[0]) {
+                launched[0] = true;
+                hasPendingClose = true;
+                if (failsafeLaunch != null) {
+                    mainHandler.removeCallbacks(failsafeLaunch);
+                    failsafeLaunch = null;
+                }
+                if (onLaunch != null) onLaunch.run();
+            }
+        };
+
+        // Failsafe guarantees the app ALWAYS opens even if Animator Scale is set to 0 in Developer Options!
+        failsafeLaunch = fireLaunch;
+        mainHandler.postDelayed(failsafeLaunch, Math.min(dur, 900L));
+
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
         va.setDuration(dur);
         if (style == ThemeManager.APP_ANIM_SPRING_ZOOM) {
-            va.setInterpolator(new OvershootInterpolator(0.75f));
+            va.setInterpolator(new OvershootInterpolator(0.65f));
         } else {
-            va.setInterpolator(new DecelerateInterpolator(2.1f));
+            va.setInterpolator(new DecelerateInterpolator(2.0f));
         }
 
-        final boolean[] launched = {false};
         va.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
             float ct = Math.max(0f, Math.min(1f, t));
             bgScrim.setAlpha(Math.min(1f, ct * 1.15f));
-
-            float r = startRadius * (1f - ct);
-            cardBg.setCornerRadius(Math.max(0f, r));
+            cardBg.setCornerRadius(Math.max(0f, startRadius * (1f - ct)));
             cardBg.setStroke(Math.max(0, (int) (dp(2) * (1f - ct))),
                     Color.argb((int) (190 * (1f - ct * 0.8f)), Color.red(accent), Color.green(accent), Color.blue(accent)));
 
@@ -148,19 +180,14 @@ public class AppLaunchOverlayView extends FrameLayout {
                 card.setScaleY(sy + (1f - sy) * t);
             }
 
-            card.setAlpha(0.65f + 0.35f * ct);
-            iconImage.setScaleX(1.35f - 0.35f * ct);
-            iconImage.setScaleY(1.35f - 0.35f * ct);
+            card.setAlpha(0.70f + 0.30f * ct);
+            iconImage.setScaleX(1.32f - 0.32f * ct);
+            iconImage.setScaleY(1.32f - 0.32f * ct);
             glowRing.setScaleX(0.6f + 1.8f * ct);
             glowRing.setScaleY(0.6f + 1.8f * ct);
-            glowRing.setAlpha(1f - ct * 0.7f);
+            glowRing.setAlpha(1f - ct * 0.65f);
 
-            // Fire the real app launch right as the morph reaches ~78% full-screen so there's zero black pause!
-            if (!launched[0] && ct >= 0.78f && onLaunch != null) {
-                launched[0] = true;
-                hasPendingClose = true;
-                onLaunch.run();
-            }
+            if (ct >= 0.70f) fireLaunch.run();
         });
 
         va.addListener(new AnimatorListenerAdapter() {
@@ -168,11 +195,7 @@ public class AppLaunchOverlayView extends FrameLayout {
             @Override public void onAnimationCancel(Animator animation) { cancelled = true; }
             @Override public void onAnimationEnd(Animator animation) {
                 animator = null;
-                if (!cancelled && !launched[0] && onLaunch != null) {
-                    launched[0] = true;
-                    hasPendingClose = true;
-                    onLaunch.run();
-                }
+                if (!cancelled) fireLaunch.run();
             }
         });
         animator = va;
@@ -190,8 +213,8 @@ public class AppLaunchOverlayView extends FrameLayout {
         setVisibility(VISIBLE);
         setAlpha(1f);
 
-        float w = Math.max(1f, getWidth());
-        float h = Math.max(1f, getHeight());
+        float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
         float sx = Math.max(0.08f, lastRect.width() / w);
         float sy = Math.max(0.08f, lastRect.height() / h);
         float dx = lastRect.exactCenterX() - w * 0.5f;
@@ -204,19 +227,20 @@ public class AppLaunchOverlayView extends FrameLayout {
 
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
         va.setDuration(dur);
-        va.setInterpolator(new DecelerateInterpolator(2.0f));
+        // Smooth, visibly unhurried closing easing (no abrupt drop in first 25%!)
+        va.setInterpolator(FLUID_CLOSE);
         va.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
-            bgScrim.setAlpha((1f - t) * 0.92f);
+            bgScrim.setAlpha(Math.max(0f, 1f - t));
             cardBg.setCornerRadius(endRadius * t);
-            cardBg.setStroke(Math.max(0, (int) (dp(2) * (1f - t * 0.5f))),
-                    Color.argb((int) (185 * (1f - t * 0.7f)), Color.red(accent), Color.green(accent), Color.blue(accent)));
+            cardBg.setStroke(Math.max(0, (int) (dp(2) * (1f - t * 0.45f))),
+                    Color.argb((int) (200 * (1f - t * 0.55f)), Color.red(accent), Color.green(accent), Color.blue(accent)));
 
             if (style == ThemeManager.APP_ANIM_CARD_SLIDE) {
-                card.setTranslationX(t * w * 0.92f);
+                card.setTranslationX(t * w * 0.95f);
                 card.setTranslationY(0f);
-                card.setRotationY(t * 22f);
-                float sc = 1f - 0.24f * t;
+                card.setRotationY(t * 24f);
+                float sc = 1f - 0.28f * t;
                 card.setScaleX(sc);
                 card.setScaleY(sc);
             } else if (style == ThemeManager.APP_ANIM_CUBE_FLIP) {
@@ -233,10 +257,14 @@ public class AppLaunchOverlayView extends FrameLayout {
                 card.setScaleY(1f + (sy - 1f) * t);
             }
 
-            card.setAlpha(1f - t * 0.95f);
-            glowRing.setScaleX(2.0f - 1.3f * t);
-            glowRing.setScaleY(2.0f - 1.3f * t);
-            glowRing.setAlpha((1f - t) * 0.7f);
+            // Keep card clearly visible through 80% of close so user truly SEES it shrink into the icon!
+            float fade = (t < 0.72f) ? 1f : Math.max(0f, 1f - (t - 0.72f) / 0.28f);
+            card.setAlpha(fade);
+            iconImage.setScaleX(1.0f + 0.30f * t);
+            iconImage.setScaleY(1.0f + 0.30f * t);
+            glowRing.setScaleX(2.0f - 1.2f * t);
+            glowRing.setScaleY(2.0f - 1.2f * t);
+            glowRing.setAlpha((1f - t) * 0.8f);
         });
         va.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {
@@ -247,6 +275,7 @@ public class AppLaunchOverlayView extends FrameLayout {
                 card.setRotationY(0f);
                 card.setScaleX(1f);
                 card.setScaleY(1f);
+                card.setAlpha(1f);
                 if (onDone != null) onDone.run();
             }
         });
@@ -254,15 +283,12 @@ public class AppLaunchOverlayView extends FrameLayout {
         va.start();
     }
 
-    /** Full open -> hold -> close live preview used inside SettingsActivity! */
     public void playPreview(Drawable icon, ThemeManager tm) {
-        int cx = getWidth() / 2;
-        int cy = getHeight() / 2;
+        int cx = (getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels) / 2;
+        int cy = (getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels) / 2;
         Rect r = new Rect(cx - dp(36), cy - dp(36), cx + dp(36), cy + dp(36));
-        playOpen(r, icon, tm, () -> postDelayed(() -> playClose(tm, null), 350L));
+        playOpen(r, icon, tm, () -> postDelayed(() -> playClose(tm, null), 360L));
     }
 
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }

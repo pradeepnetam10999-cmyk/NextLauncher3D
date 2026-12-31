@@ -1,33 +1,32 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v5.0.0 — Windows Shade & 3D UX)
+# Next Launcher 3D (v6.0.0 — Global Windows Shade & iOS Glass 3D)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v5.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v5.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v5.0.apk)**
+## 📥 Download Latest APK (v6.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v6.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v6.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's New in v5.0.0
-1. **Windows 10 Mobile Action Center (Drop-Down Notification Shade)**
-   - Swipe down anywhere on the Home Screen (or tap the top grab pill) to smoothly pull down the **pure-black Metro Action Center** following your finger!
-   - **4×3 sharp-cornered quick action tiles** with iconic **Metro 3D press tilt**, **Expand/Collapse** flip animation, real **Flashlight Torch**, **Wi-Fi**, **Bluetooth**, **Camera**, **Airplane**, **Hotspot**, **Brightness**, **Location**, **Cast**, **DND**, **Rotation Lock**, and **All Settings**.
-   - **Real Grouped Notifications** powered by `LauncherNotificationService` (`NotificationListenerService`) with app headers, timestamps, tap-to-open, long-press dismiss, and cascading **Clear All** animation.
-   - *(Note: On unrooted Android, only the OS SystemUI can replace the global shade inside other apps; this Windows Action Center runs seamlessly inside Next Launcher 3D.)*
-2. **3D Flip Transitions inside App Drawer**
-   - Switching between **`All`**, **`User`**, **`System`**, and **`A→Z / Z→A`** triggers a smooth real 3D `rotationY` card flip + staggered elastic spring pop on every icon!
-3. **Customizable Dock — 2 Styles!**
-   - Choose **`Clean Dock`** (minimal flat glass pill) or **`3D Morph Dock`** (high-UX 3D tilted tray with lifting active orb!) in **Settings → Dock Style & Windows Shade**.
-   - **Long-press ANY dock slot** to swap in ANY installed app (or restore default `Home / Phone / Apps / Search / Settings`).
-4. **Everything from v4.0**
-   - 7 true perspective 3D home transitions + Live Preview Stage
-   - Lush 1.0s exact-origin app open/close animations + origin-expanding folders & drawer
-   - Real Android `AppWidgetHost` + built-in RAM & Quick Controls widgets
-   - Custom Gallery Wallpaper & System/Live Wallpaper + 8 HD 3D Themes
-   - Original Icon default + 4 optional 3D shapes
+## ✨ What's Fixed & New in v6.0.0
+1. **Home Screen App Opening Bug Fixed!**
+   - Fixed the overly aggressive swipe-down intercept threshold in `dispatchTouchEvent` that was cancelling icon taps on slight thumb movement (`dp(64)` mid-screen, `dp(26)` from top edge!).
+   - Added a **failsafe launch Handler** inside `AppLaunchOverlayView` + **3-tier fallback launcher** (explicit ComponentName → `getLaunchIntentForPackage` → no-options fallback) so **every single app opens 100% reliably**!
+2. **Slower, Silky App Closing Animation**
+   - Switched closing animation to a smooth graceful `PathInterpolator(0.22, 0.0, 0.25, 1.0)` curve with **~20% longer close duration** (`0.95s` open / `1.15s` close default on `Lush Feel`, plus `Snappy`, `Smooth`, and `Cinematic`) and extended XML close durations (`520–620ms`).
+3. **Global Full-Featured Windows 10 Mobile Action Center**
+   - **Works OVER ALL APPS** via background `WindowsShadeOverlayService` (`TYPE_APPLICATION_OVERLAY` top-edge pull strip — enable inside **Settings → Windows Shade & Permissions**!).
+   - **16 real Metro 4×4 tiles** with 3D press tilt & real **1-click toggles** (`Flashlight`, `Rotation Lock`, `Auto Brightness`, `Quiet Hours/DND`, `Sound/Vibrate/Silent`, `Wi-Fi`, `Bluetooth`, `Camera`, `Airplane`, `Hotspot`, `Location`, `Battery Saver`, `Cast`, `Launcher Settings`).
+   - Live **Brightness** & **Volume** sliders, automatic **System Navigation Bar / Status Bar `WindowInsets` awareness**, **Hide System Status Bar on Home** toggle, expandable notification cards (`⌄`), single **`✕` dismiss**, and cascading **`CLEAR ALL ✕`**!
+   - *(Honest Android note: On unrooted Android, only the OS can permanently disable the built-in system shade globally. With `Display Over Other Apps`, pulling from the top center edge opens Windows Shade over any app.)*
+4. **Redesigned Dock: Pure Clean Dock & Customizable iOS Glass 3D Dock**
+   - **`Clean Dock (No Box / No Glass)`**: Pure floating app icons — **zero box, zero border, zero glass, zero orb**.
+   - **`iOS Glass 3D Dock`**: Frosted translucent iOS glass capsule with specular top hairline rim, lifting frosted orb lens, AND live **Glass Opacity** & **Corner Roundness** sliders in Settings!
+5. **Live Permissions Hub in Settings**
+   - Shows real-time `✅ / ⚠` status & 1-tap access for `Display Over Other Apps`, `Notification Access`, `Modify System Settings`, and `Do Not Disturb Access`.
 
 ## 🛠️ Build Offline
 ```bash

@@ -19,24 +19,23 @@ import com.nextlauncher3d.model.LauncherItem;
 import com.nextlauncher3d.theme.ThemeManager;
 
 /**
- * Dual-mode Customizable Dock supporting BOTH styles requested by the user:
- * 1. CLEAN DOCK: Minimalist sleek flat pill dock with zero orb bulge
- * 2. 3D MORPH DOCK: High-UX 3D perspective pill dock with spring-lifting active orb!
- *
- * Every single one of the 5 slots can be customized with ANY installed app
- * via long-press (opens Dock App Picker) or inside Launcher Settings!
+ * Dual-mode Customizable Dock redesigned per user feedback:
+ * 1. CLEAN DOCK: Pure simple floating icons directly on the wallpaper — ZERO box, ZERO border, ZERO glass!
+ * 2. iOS GLASS 3D DOCK: Frosted translucent iOS glass capsule with bright hairline rim,
+ *    adjustable Glass Opacity & Corner Radius, and lifting 3D frosted orb lens!
  */
 public class MorphDockView extends FrameLayout {
     public interface Listener {
-        void onDefaultSlotTap(int slotIndex); // 0=Home, 1=Phone, 2=Apps, 3=Search, 4=Settings
+        void onDefaultSlotTap(int slotIndex);
         void onCustomAppTap(LauncherItem item, View sourceView);
         void onSlotLongPress(int slotIndex);
     }
 
     private static final int TAB_COUNT = 5;
-    private static final OvershootInterpolator SPRING = new OvershootInterpolator(1.7f);
+    private static final OvershootInterpolator SPRING = new OvershootInterpolator(1.75f);
 
     private final View dockBg;
+    private final View glassSheen;
     private final View activeOrb;
     private final LinearLayout row;
     private final LinearLayout[] tabs = new LinearLayout[TAB_COUNT];
@@ -45,7 +44,9 @@ public class MorphDockView extends FrameLayout {
     private final LauncherItem[] customItems = new LauncherItem[TAB_COUNT];
 
     private int activeIndex = 2;
-    private int dockStyle = ThemeManager.DOCK_STYLE_3D_MORPH;
+    private int dockStyle = ThemeManager.DOCK_STYLE_IOS_GLASS;
+    private int glassAlpha = 118;
+    private int radiusDp = 32;
     private int accentColor = Color.parseColor("#00E5FF");
     private Listener listener;
 
@@ -59,7 +60,15 @@ public class MorphDockView extends FrameLayout {
         setCameraDistance(2200f);
 
         dockBg = new View(context);
-        addView(dockBg, new LayoutParams(LayoutParams.MATCH_PARENT, dp(64), Gravity.BOTTOM));
+        addView(dockBg, new LayoutParams(LayoutParams.MATCH_PARENT, dp(68), Gravity.BOTTOM));
+
+        // Top specular glass reflection strip for authentic iOS frosted capsule look
+        glassSheen = new View(context);
+        LayoutParams shLp = new LayoutParams(LayoutParams.MATCH_PARENT, dp(26), Gravity.BOTTOM);
+        shLp.bottomMargin = dp(40);
+        shLp.leftMargin = dp(10);
+        shLp.rightMargin = dp(10);
+        addView(glassSheen, shLp);
 
         activeOrb = new View(context);
         LayoutParams orbLp = new LayoutParams(dp(56), dp(56), Gravity.BOTTOM | Gravity.START);
@@ -71,20 +80,20 @@ public class MorphDockView extends FrameLayout {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, dp(84), Gravity.BOTTOM));
+        addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, dp(86), Gravity.BOTTOM));
 
         for (int i = 0; i < TAB_COUNT; i++) {
             final int idx = i;
             LinearLayout cell = new LinearLayout(context);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
-            cell.setPadding(0, 0, 0, dp(9));
+            cell.setPadding(0, 0, 0, dp(10));
             cell.setClickable(true);
             cell.setFocusable(true);
             cell.setClipChildren(false);
 
             FrameLayout holder = new FrameLayout(context);
-            cell.addView(holder, new LinearLayout.LayoutParams(dp(40), dp(38)));
+            cell.addView(holder, new LinearLayout.LayoutParams(dp(42), dp(40)));
 
             TextView lbl = new TextView(context);
             lbl.setText(DEFAULT_NAMES[i]);
@@ -92,21 +101,21 @@ public class MorphDockView extends FrameLayout {
             lbl.setSingleLine(true);
             lbl.setEllipsize(TextUtils.TruncateAt.END);
             lbl.setGravity(Gravity.CENTER);
+            lbl.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
             lbl.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             lLp.topMargin = dp(2);
             cell.addView(lbl, lLp);
 
-            // Smooth tactile 3D press feedback
             cell.setOnTouchListener((v, ev) -> {
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(85L).start();
+                        v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(85L).start();
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(240L).setInterpolator(SPRING).start();
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(250L).setInterpolator(SPRING).start();
                         break;
                 }
                 return false;
@@ -131,7 +140,7 @@ public class MorphDockView extends FrameLayout {
         }
 
         rebuildSlotIcons();
-        applyThemeAndStyle(accentColor, dockStyle);
+        applyConfig(accentColor, dockStyle, glassAlpha, radiusDp);
     }
 
     public void setListener(Listener listener) { this.listener = listener; }
@@ -153,13 +162,13 @@ public class MorphDockView extends FrameLayout {
                 ImageView iv = new ImageView(getContext());
                 iv.setImageDrawable(customItems[i].icon);
                 iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                holder.addView(iv, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
+                holder.addView(iv, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
                 labels[i].setText(customItems[i].title);
             } else if (i == 2) {
                 ImageView orbImg = new ImageView(getContext());
                 orbImg.setImageResource(R.drawable.ic_orb_3d);
                 orbImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                holder.addView(orbImg, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
+                holder.addView(orbImg, new FrameLayout.LayoutParams(dp(39), dp(39), Gravity.CENTER));
                 labels[i].setText(DEFAULT_NAMES[i]);
             } else {
                 TextView tv = new TextView(getContext());
@@ -167,46 +176,63 @@ public class MorphDockView extends FrameLayout {
                 tv.setTextSize(20f);
                 tv.setGravity(Gravity.CENTER);
                 tv.setTextColor(Color.WHITE);
+                tv.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
                 holder.addView(tv, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
                 labels[i].setText(DEFAULT_NAMES[i]);
             }
         }
     }
 
-    public void applyTheme(int accent) {
-        applyThemeAndStyle(accent, dockStyle);
-    }
-
-    public void applyThemeAndStyle(int accent, int style) {
+    public void applyConfig(int accent, int style, int alpha, int cornerDp) {
         this.accentColor = accent;
         this.dockStyle = style;
+        this.glassAlpha = alpha;
+        this.radiusDp = cornerDp;
 
         boolean isClean = (style == ThemeManager.DOCK_STYLE_CLEAN);
-        activeOrb.setVisibility(isClean ? GONE : VISIBLE);
 
-        GradientDrawable bg;
         if (isClean) {
-            bg = new GradientDrawable();
-            bg.setColor(Color.argb(175, 10, 14, 24));
-            bg.setCornerRadius(dp(24));
-            bg.setStroke(dp(1), Color.argb(65, 255, 255, 255));
-            dockBg.setRotationX(0f);
+            // Pure floating app icons — NO background, NO boundary, NO glass, NO orb!
+            dockBg.setVisibility(GONE);
+            glassSheen.setVisibility(GONE);
+            activeOrb.setVisibility(GONE);
         } else {
-            bg = new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.argb(232, 18, 28, 48), Color.argb(248, 7, 13, 24)});
-            bg.setCornerRadius(dp(28));
-            bg.setStroke(dp(1), Color.argb(165, Color.red(accent), Color.green(accent), Color.blue(accent)));
-            dockBg.setCameraDistance(1800f);
-            dockBg.setRotationX(10f); // Subtle high-UX 3D dock tray tilt!
-        }
-        dockBg.setBackground(bg);
+            // Redesigned Frosted iOS Glass 3D Dock!
+            dockBg.setVisibility(VISIBLE);
+            glassSheen.setVisibility(VISIBLE);
+            activeOrb.setVisibility(VISIBLE);
 
-        GradientDrawable orb = new GradientDrawable();
-        orb.setShape(GradientDrawable.OVAL);
-        orb.setColor(Color.argb(238, Color.red(accent), Color.green(accent), Color.blue(accent)));
-        orb.setStroke(dp(4), Color.argb(130, 6, 12, 24));
-        activeOrb.setBackground(orb);
+            int topGlass = Color.argb(Math.min(245, alpha + 38), 245, 250, 255);
+            int midGlass = Color.argb(alpha, 195, 220, 245);
+            int botGlass = Color.argb(Math.max(25, alpha - 18), 35, 52, 78);
+
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{topGlass, midGlass, botGlass});
+            bg.setCornerRadius(dp(cornerDp));
+            // Crisp iOS hairline frosted glass rim
+            bg.setStroke(dp(1), Color.argb(145, 255, 255, 255));
+            dockBg.setBackground(bg);
+            dockBg.setCameraDistance(1800f);
+            dockBg.setRotationX(8f);
+
+            GradientDrawable sheen = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Color.argb(72, 255, 255, 255), Color.TRANSPARENT});
+            sheen.setCornerRadius(dp(cornerDp));
+            glassSheen.setBackground(sheen);
+
+            // Frosted liquid-glass glowing 3D orb lens!
+            GradientDrawable orb = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    new int[]{
+                            Color.argb(215, 255, 255, 255),
+                            Color.argb(200, Color.red(accent), Color.green(accent), Color.blue(accent))
+                    });
+            orb.setShape(GradientDrawable.OVAL);
+            orb.setStroke(dp(2), Color.argb(210, 255, 255, 255));
+            activeOrb.setBackground(orb);
+        }
 
         updateTabVisuals(false);
     }
@@ -232,12 +258,9 @@ public class MorphDockView extends FrameLayout {
             float targetX = activeIndex * slotW + (slotW - dp(56)) * 0.5f;
             if (animate) {
                 activeOrb.animate().cancel();
-                activeOrb.animate()
-                        .translationX(targetX)
-                        .scaleX(1.08f).scaleY(1.08f)
-                        .setDuration(300L)
-                        .setInterpolator(SPRING)
-                        .withEndAction(() -> activeOrb.animate().scaleX(1f).scaleY(1f).setDuration(150L).start())
+                activeOrb.animate().translationX(targetX).scaleX(1.10f).scaleY(1.10f)
+                        .setDuration(340L).setInterpolator(SPRING)
+                        .withEndAction(() -> activeOrb.animate().scaleX(1f).scaleY(1f).setDuration(160L).start())
                         .start();
             } else {
                 activeOrb.setTranslationX(targetX);
@@ -247,11 +270,11 @@ public class MorphDockView extends FrameLayout {
         for (int i = 0; i < TAB_COUNT; i++) {
             boolean isActive = (i == activeIndex);
             float liftY = (!isClean && isActive) ? -dp(18) : 0f;
-            float scale = (!isClean && isActive) ? 1.15f : (isClean && isActive ? 1.08f : 0.96f);
+            float scale = (!isClean && isActive) ? 1.15f : (isClean && isActive ? 1.06f : 0.96f);
             if (animate) {
                 iconHolders[i].animate().cancel();
                 iconHolders[i].animate().translationY(liftY).scaleX(scale).scaleY(scale)
-                        .setDuration(280L).setInterpolator(SPRING).start();
+                        .setDuration(300L).setInterpolator(SPRING).start();
             } else {
                 iconHolders[i].setTranslationY(liftY);
                 iconHolders[i].setScaleX(scale);
@@ -259,10 +282,10 @@ public class MorphDockView extends FrameLayout {
             }
             if (iconHolders[i].getChildCount() > 0 && iconHolders[i].getChildAt(0) instanceof TextView) {
                 ((TextView) iconHolders[i].getChildAt(0)).setTextColor(
-                        (!isClean && isActive) ? Color.parseColor("#07101E") : (isActive ? accentColor : Color.parseColor("#D8ECFF")));
+                        (!isClean && isActive) ? Color.parseColor("#0A1526") : Color.WHITE);
             }
-            labels[i].setTextColor(isActive ? accentColor : Color.parseColor("#A5C2DF"));
-            labels[i].setAlpha(isClean ? (isActive ? 1f : 0.72f) : (isActive ? 1f : 0.85f));
+            labels[i].setTextColor(isClean ? Color.WHITE : (isActive ? Color.WHITE : Color.parseColor("#E6F2FF")));
+            labels[i].setAlpha(isClean ? 0.92f : (isActive ? 1f : 0.85f));
         }
     }
 

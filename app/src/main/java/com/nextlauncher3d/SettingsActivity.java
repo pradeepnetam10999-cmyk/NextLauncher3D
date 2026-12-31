@@ -347,8 +347,8 @@ public class SettingsActivity extends Activity {
         themeCard.addView(tGrid);
         content.addView(themeCard);
 
-        // 4b. Dock Style & Windows Action Center
-        addSectionTitle("DOCK STYLE & WINDOWS SHADE");
+        // 4b. Dock Style (Clean vs iOS Glass 3D)
+        addSectionTitle("DOCK STYLE & CUSTOMIZATION");
         LinearLayout dockCard = makeCard();
         int curDock = tm.getDockStyle();
         for (int i = 0; i < ThemeManager.DOCK_STYLE_NAMES.length; i++) {
@@ -367,31 +367,115 @@ public class SettingsActivity extends Activity {
             dockCard.addView(chip, lp);
         }
 
-        TextView resetDockBtn = makeChoiceChip("↺  Reset Dock Apps (or long-press any dock slot)", false);
+        if (curDock == ThemeManager.DOCK_STYLE_IOS_GLASS) {
+            TextView opLbl = new TextView(this);
+            opLbl.setText("iOS Glass Opacity: " + Math.round(tm.getDockGlassAlpha() / 2.2f) + "%");
+            opLbl.setTextColor(Color.parseColor("#B5CEE6"));
+            opLbl.setTextSize(11.5f);
+            opLbl.setPadding(dp(4), dp(6), dp(4), dp(2));
+            dockCard.addView(opLbl);
+
+            android.widget.SeekBar opBar = new android.widget.SeekBar(this);
+            opBar.setMax(185);
+            opBar.setProgress(Math.max(0, tm.getDockGlassAlpha() - 35));
+            opBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
+                    if (!fromUser) return;
+                    int alpha = 35 + p;
+                    tm.setDockGlassAlpha(alpha);
+                    opLbl.setText("iOS Glass Opacity: " + Math.round(alpha / 2.2f) + "%");
+                    setResult(RESULT_OK);
+                }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) {}
+            });
+            dockCard.addView(opBar);
+
+            TextView radLbl = new TextView(this);
+            radLbl.setText("iOS Glass Corner Roundness: " + tm.getDockRadiusDp() + "dp");
+            radLbl.setTextColor(Color.parseColor("#B5CEE6"));
+            radLbl.setTextSize(11.5f);
+            radLbl.setPadding(dp(4), dp(8), dp(4), dp(2));
+            dockCard.addView(radLbl);
+
+            android.widget.SeekBar radBar = new android.widget.SeekBar(this);
+            radBar.setMax(24);
+            radBar.setProgress(Math.max(0, tm.getDockRadiusDp() - 18));
+            radBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
+                    if (!fromUser) return;
+                    int r = 18 + p;
+                    tm.setDockRadiusDp(r);
+                    radLbl.setText("iOS Glass Corner Roundness: " + r + "dp");
+                    setResult(RESULT_OK);
+                }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) {}
+            });
+            LinearLayout.LayoutParams rBarLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rBarLp.bottomMargin = dp(8);
+            dockCard.addView(radBar, rBarLp);
+        }
+
+        TextView resetDockBtn = makeChoiceChip("↺  Reset Dock Apps (long-press any dock slot to swap)", false);
         resetDockBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
         resetDockBtn.setOnClickListener(v -> {
             tm.resetDockSlots();
             setResult(RESULT_OK);
             Toast.makeText(this, "Dock slots restored to default!", Toast.LENGTH_SHORT).show();
         });
-        LinearLayout.LayoutParams rdLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rdLp.bottomMargin = dp(8);
-        dockCard.addView(resetDockBtn, rdLp);
+        dockCard.addView(resetDockBtn);
+        content.addView(dockCard);
 
-        addSwitchRow(dockCard, "Windows Action Center (Swipe Down)", tm.isWindowsShadeEnabled(), checked -> {
+        // 4c. Global Windows Action Center & Permissions Hub
+        addSectionTitle("WINDOWS SHADE & PERMISSIONS");
+        LinearLayout winCard = makeCard();
+
+        addSwitchRow(winCard, "Windows Action Center (Home)", tm.isWindowsShadeEnabled(), checked -> {
             tm.setWindowsShadeEnabled(checked);
             setResult(RESULT_OK);
         });
-
-        TextView notifAccessBtn = makeChoiceChip("Enable Live Notification Access (Windows Shade)", true);
-        notifAccessBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
-        notifAccessBtn.setOnClickListener(v -> {
-            try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
-            catch (Exception e) { Toast.makeText(this, "Open Android Settings → Notification Access", Toast.LENGTH_SHORT).show(); }
+        addSwitchRow(winCard, "Global Shade Over All Apps", tm.isGlobalShadeEnabled(), checked -> {
+            tm.setGlobalShadeEnabled(checked);
+            setResult(RESULT_OK);
+            if (checked && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M
+                    && !Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Grant 'Display over other apps' below first!", Toast.LENGTH_LONG).show();
+            }
         });
-        dockCard.addView(notifAccessBtn);
-        content.addView(dockCard);
+        addSwitchRow(winCard, "Hide System Status Bar on Home", tm.isHideSystemStatusBar(), checked -> {
+            tm.setHideSystemStatusBar(checked);
+            setResult(RESULT_OK);
+        });
+
+        boolean hasOverlay = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M
+                || Settings.canDrawOverlays(this);
+        boolean hasNotif = com.nextlauncher3d.notif.LauncherNotificationService.isConnected();
+        boolean hasWrite = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M
+                || Settings.System.canWrite(this);
+        android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        boolean hasDnd = nm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M
+                && nm.isNotificationPolicyAccessGranted();
+
+        addPermButton(winCard, (hasOverlay ? "✅ " : "⚠ ") + "Display Over Other Apps (Global Shade)",
+                () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName()))));
+        addPermButton(winCard, (hasNotif ? "✅ " : "⚠ ") + "Notification Access (Live Notifications)",
+                () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        addPermButton(winCard, (hasWrite ? "✅ " : "⚠ ") + "Modify System Settings (Brightness / Rotation)",
+                () -> startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        Uri.parse("package:" + getPackageName()))));
+        addPermButton(winCard, (hasDnd ? "✅ " : "⚠ ") + "Do Not Disturb Access (Quiet Hours)",
+                () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
+
+        TextView note = new TextView(this);
+        note.setText("Note: On unrooted Android, only the OS can permanently turn off the built-in system shade globally. With 'Display Over Other Apps' enabled, pulling down from the top center edge opens the Windows Action Center over ANY app.\nTip for global system animation speed: Settings → Developer Options → Window/Transition animation scale = 0x.");
+        note.setTextColor(Color.parseColor("#92AEC9"));
+        note.setTextSize(10.8f);
+        note.setPadding(dp(4), dp(8), dp(4), dp(2));
+        winCard.addView(note);
+        content.addView(winCard);
 
         // 5. Icon Shape (Original Icon first!)
         addSectionTitle("ICON SHAPE (OR ORIGINAL ICON)");
@@ -662,6 +746,26 @@ public class SettingsActivity extends Activity {
         sw.setOnCheckedChangeListener((buttonView, isChecked) -> cb.onToggle(isChecked));
         row.addView(sw);
         parent.addView(row);
+    }
+
+    private void addPermButton(LinearLayout parent, String label, Runnable onClick) {
+        TextView btn = makeChoiceChip(label, label.startsWith("✅"));
+        btn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        btn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        btn.setOnClickListener(v -> {
+            try { onClick.run(); }
+            catch (Exception e) { Toast.makeText(this, "Cannot open this setting on device", Toast.LENGTH_SHORT).show(); }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        parent.addView(btn, lp);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (content != null) renderAllSections();
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
