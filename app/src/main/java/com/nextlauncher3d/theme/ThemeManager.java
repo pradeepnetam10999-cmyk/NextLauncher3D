@@ -31,6 +31,16 @@ public class ThemeManager {
     private static final String KEY_LIVE_FX = "live_ambient_fx";
     private static final String KEY_PERF_BOOST = "performance_boost_mode";
     private static final String KEY_WIDGET_LIST = "home_widgets_json";
+    private static final String KEY_DOCK_STYLE = "dock_style_mode";
+    private static final String KEY_DOCK_SLOT_PREFIX = "dock_slot_app_";
+    private static final String KEY_WIN_SHADE = "windows_shade_enabled";
+
+    public static final int DOCK_STYLE_CLEAN = 0;
+    public static final int DOCK_STYLE_3D_MORPH = 1;
+    public static final String[] DOCK_STYLE_NAMES = {
+            "Clean Dock (Minimal Flat Glass)",
+            "3D Morph Dock (Lifting Orb UX)"
+    };
 
     public static final int WP_MODE_THEME = 0;
     public static final int WP_MODE_CUSTOM = 1;
@@ -181,6 +191,23 @@ public class ThemeManager {
 
     public String getSavedWidgetsJson() { return prefs.getString(KEY_WIDGET_LIST, null); }
     public void setSavedWidgetsJson(String json) { prefs.edit().putString(KEY_WIDGET_LIST, json).apply(); }
+
+    public int getDockStyle() { return prefs.getInt(KEY_DOCK_STYLE, DOCK_STYLE_3D_MORPH); }
+    public void setDockStyle(int style) { prefs.edit().putInt(KEY_DOCK_STYLE, style).apply(); }
+
+    public String getDockSlotAppId(int slot) { return prefs.getString(KEY_DOCK_SLOT_PREFIX + slot, null); }
+    public void setDockSlotAppId(int slot, String appId) {
+        if (appId == null || appId.isEmpty()) prefs.edit().remove(KEY_DOCK_SLOT_PREFIX + slot).apply();
+        else prefs.edit().putString(KEY_DOCK_SLOT_PREFIX + slot, appId).apply();
+    }
+    public void resetDockSlots() {
+        SharedPreferences.Editor ed = prefs.edit();
+        for (int i = 0; i < 5; i++) ed.remove(KEY_DOCK_SLOT_PREFIX + i);
+        ed.apply();
+    }
+
+    public boolean isWindowsShadeEnabled() { return prefs.getBoolean(KEY_WIN_SHADE, true); }
+    public void setWindowsShadeEnabled(boolean on) { prefs.edit().putBoolean(KEY_WIN_SHADE, on).apply(); }
 
     public int[] getOpenAnimRes() {
         switch (getAppAnimStyle()) {

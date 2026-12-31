@@ -26,7 +26,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.DragEvent;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -39,9 +42,11 @@ import com.nextlauncher3d.animations.ShakeAnim;
 import com.nextlauncher3d.audio.SoundFXManager;
 import com.nextlauncher3d.model.AppRepository;
 import com.nextlauncher3d.model.LauncherItem;
+import com.nextlauncher3d.notif.LauncherNotificationService;
 import com.nextlauncher3d.theme.ThemeManager;
 import com.nextlauncher3d.ui.AppDrawerView;
 import com.nextlauncher3d.ui.AppLaunchOverlayView;
+import com.nextlauncher3d.ui.AppPickerOverlayView;
 import com.nextlauncher3d.ui.BuiltInWidgets;
 import com.nextlauncher3d.ui.ClockWidgetView;
 import com.nextlauncher3d.ui.FolderOverlayView;
@@ -52,6 +57,7 @@ import com.nextlauncher3d.ui.MorphDockView;
 import com.nextlauncher3d.ui.PageIndicatorView;
 import com.nextlauncher3d.ui.WallpaperBackdropView;
 import com.nextlauncher3d.ui.WidgetPickerOverlayView;
+import com.nextlauncher3d.ui.WindowsActionCenterView;
 import com.nextlauncher3d.ui.WorkspacePagerView;
 
 import org.json.JSONArray;
@@ -98,8 +104,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private FolderOverlayView folderOverlay;
     private AppDrawerView appDrawer;
     private WidgetPickerOverlayView widgetPicker;
+    private AppPickerOverlayView dockAppPicker;
+    private WindowsActionCenterView windowsShade;
     private HomeLongPressSheet longPressSheet;
     private AppLaunchOverlayView launchOverlay;
+    private View topPullHandle;
 
     private final List<LauncherItem> allApps = new ArrayList<>();
     private final List<List<LauncherItem>> pages = new ArrayList<>();
@@ -110,6 +119,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private boolean isLaunchingApp = false;
     private int batteryPct = 100;
     private boolean isCharging = false;
+
+    private float pullDownX = 0f, pullDownY = 0f;
+    private boolean pullingShade = false;
+    private int touchSlopPx = 24;
+    private VelocityTracker pullVelocity;
 
     private IconView draggedView = null;
     private LauncherItem draggedItem = null;
@@ -154,6 +168,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         if (sensorManager != null) accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        touchSlopPx = ViewConfiguration.get(this).getScaledTouchSlop();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.TRANSPARENT);
@@ -172,6 +187,21 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         FrameLayout topBar = new FrameLayout(this);
         topBar.setPadding(dp(16), dp(2), dp(16), dp(2));
+
+        // Subtle Windows pull-down handle pill (tap or swipe down anywhere to open Windows Shade!)
+        topPullHandle = new View(this);
+        GradientDrawable phBg = new GradientDrawable();
+        phBg.setColor(Color.argb(145, 255, 255, 255));
+        phBg.setCornerRadius(dp(4));
+        topPullHandle.setBackground(phBg);
+        topPullHandle.setClickable(true);
+        topPullHandle.setOnClickListener(v -> {
+            if (tm.isWindowsShadeEnabled()) {
+                sfx.playDrawer();
+                windowsShade.open();
+            }
+        });
+        topBar.addView(topPullHandle, new FrameLayout.LayoutParams(dp(42), dp(4), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         editDoneBtn = new TextView(this);
         editDoneBtn.setText("✓  DONE EDITING");
@@ -224,28 +254,33 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         morphDock = new MorphDockView(this);
         morphDock.setListener(new MorphDockView.Listener() {
-            @Override public void onHome() {
-                sfx.playTap();
-                if (folderOverlay.isOpen()) folderOverlay.close();
-                if (appDrawer.isOpen()) appDrawer.close();
-                pager.snapToPage(0);
+            @Override public void onDefaultSlotTap(int slotIndex) {
+                if (slotIndex == 0) {
+                    sfx.playTap();
+                    if (folderOverlay.isOpen()) folderOverlay.close();
+                    if (appDrawer.isOpen()) appDrawer.close();
+                    pager.snapToPage(0);
+                } else if (slotIndex == 1) {
+                    sfx.playTap();
+                    openDialer();
+                } else if (slotIndex == 2) {
+                    sfx.playDrawer();
+                    if (appDrawer.isOpen()) appDrawer.close();
+                    else appDrawer.open(false, rectOf(morphDock.getTabView(2)));
+                } else if (slotIndex == 3) {
+                    sfx.playDrawer();
+                    appDrawer.open(true, rectOf(morphDock.getTabView(3)));
+                } else {
+                    sfx.playTap();
+                    openSettings();
+                }
             }
-            @Override public void onPhone() {
-                sfx.playTap();
-                openDialer();
+            @Override public void onCustomAppTap(LauncherItem item, View sourceView) {
+                launchAppWithAnimation(item, sourceView);
             }
-            @Override public void onApps() {
-                sfx.playDrawer();
-                if (appDrawer.isOpen()) appDrawer.close();
-                else appDrawer.open(false, rectOf(morphDock.getTabView(2)));
-            }
-            @Override public void onSearch() {
-                sfx.playDrawer();
-                appDrawer.open(true, rectOf(morphDock.getTabView(3)));
-            }
-            @Override public void onSettings() {
-                sfx.playTap();
-                openSettings();
+            @Override public void onSlotLongPress(int slotIndex) {
+                sfx.playPickup();
+                dockAppPicker.open(slotIndex, allApps);
             }
         });
         LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(
@@ -320,6 +355,27 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         });
         root.addView(widgetPicker, matchParent());
 
+        dockAppPicker = new AppPickerOverlayView(this);
+        dockAppPicker.setListener((slotIndex, item) -> {
+            tm.setDockSlotAppId(slotIndex, item == null ? null : item.id);
+            applyDockCustomApps();
+            Toast.makeText(this, item == null ? "Slot restored to default" : "Dock updated: " + item.title, Toast.LENGTH_SHORT).show();
+        });
+        root.addView(dockAppPicker, matchParent());
+
+        windowsShade = new WindowsActionCenterView(this);
+        windowsShade.setCallback(new WindowsActionCenterView.Callback() {
+            @Override public void onOpenAllSettings() { openSettings(); }
+            @Override public void onClosed() {}
+        });
+        root.addView(windowsShade, matchParent());
+
+        LauncherNotificationService.setListener(() -> runOnUiThread(() -> {
+            if (windowsShade != null && windowsShade.isOpen()) {
+                windowsShade.refreshNotifications(false);
+            }
+        }));
+
         launchOverlay = new AppLaunchOverlayView(this);
         root.addView(launchOverlay, matchParent());
 
@@ -383,11 +439,15 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         liveSceneView.applyTheme(accent, sec);
         liveSceneView.setLiveFxEnabled(tm.isLiveFxEnabled());
         indicator.setAccentColor(accent);
-        morphDock.applyTheme(accent);
+        morphDock.applyThemeAndStyle(accent, tm.getDockStyle());
         pager.setTransitionMode(tm.getTransitionMode());
         folderOverlay.applyTheme(accent, sec, tm.getIconShape());
         appDrawer.applyTheme(accent, sec, tm.getIconShape());
         widgetPicker.applyTheme(accent);
+        dockAppPicker.applyTheme(accent);
+        windowsShade.applyTheme(accent);
+        windowsShade.setBatteryPct(batteryPct);
+        topPullHandle.setVisibility(tm.isWindowsShadeEnabled() ? View.VISIBLE : View.GONE);
         longPressSheet.applyTheme(accent);
 
         GradientDrawable doneBg = new GradientDrawable();
@@ -441,7 +501,24 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         }
 
         appDrawer.setApps(allApps);
+        applyDockCustomApps();
         rebuildWorkspaceUI();
+    }
+
+    private void applyDockCustomApps() {
+        LauncherItem[] slots = new LauncherItem[5];
+        for (int i = 0; i < 5; i++) {
+            String savedId = tm.getDockSlotAppId(i);
+            if (savedId != null && !savedId.isEmpty()) {
+                for (LauncherItem app : allApps) {
+                    if (savedId.equals(app.id)) {
+                        slots[i] = app;
+                        break;
+                    }
+                }
+            }
+        }
+        morphDock.setCustomItems(slots);
     }
 
     private void rebuildWorkspaceUI() {
@@ -879,6 +956,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         super.onResume();
         isLaunchingApp = false;
         applyThemeAndPerfSettings();
+        if (!allApps.isEmpty()) applyDockCustomApps();
         if (clockWidget != null) clockWidget.setTicking(true);
         if (liveSceneView != null) liveSceneView.setActive(true);
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -908,8 +986,69 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (tm != null && tm.isWindowsShadeEnabled()
+                && windowsShade != null && !windowsShade.isOpen()
+                && !appDrawer.isOpen() && !folderOverlay.isOpen()
+                && !widgetPicker.isOpen() && !dockAppPicker.isOpen()
+                && !longPressSheet.isOpen() && !isEditMode) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    pullDownX = ev.getRawX();
+                    pullDownY = ev.getRawY();
+                    pullingShade = false;
+                    if (pullVelocity != null) pullVelocity.recycle();
+                    pullVelocity = VelocityTracker.obtain();
+                    pullVelocity.addMovement(ev);
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (pullVelocity != null) pullVelocity.addMovement(ev);
+                    float dx = Math.abs(ev.getRawX() - pullDownX);
+                    float dy = ev.getRawY() - pullDownY;
+                    if (!pullingShade && dy > touchSlopPx * 1.4f && dy > dx * 1.6f) {
+                        pullingShade = true;
+                        windowsShade.beginPullDrag();
+                        // Cancel underlying icon click cleanly
+                        MotionEvent cancel = MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    if (pullingShade) {
+                        windowsShade.updatePullDrag(dy);
+                        return true;
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (pullingShade) {
+                        float vy = 0f;
+                        if (pullVelocity != null) {
+                            pullVelocity.addMovement(ev);
+                            pullVelocity.computeCurrentVelocity(1000);
+                            vy = pullVelocity.getYVelocity();
+                            pullVelocity.recycle();
+                            pullVelocity = null;
+                        }
+                        windowsShade.endPullDrag(ev.getRawY() - pullDownY, vy);
+                        pullingShade = false;
+                        return true;
+                    }
+                    if (pullVelocity != null) {
+                        pullVelocity.recycle();
+                        pullVelocity = null;
+                    }
+                    break;
+            }
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
     public void onBackPressed() {
-        if (widgetPicker.isOpen()) widgetPicker.close();
+        if (windowsShade.isOpen()) windowsShade.close();
+        else if (dockAppPicker.isOpen()) dockAppPicker.close();
+        else if (widgetPicker.isOpen()) widgetPicker.close();
         else if (longPressSheet.isOpen()) longPressSheet.close();
         else if (folderOverlay.isOpen()) folderOverlay.close();
         else if (appDrawer.isOpen()) appDrawer.close();

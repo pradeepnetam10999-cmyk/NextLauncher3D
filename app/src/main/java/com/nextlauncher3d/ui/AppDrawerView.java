@@ -124,14 +124,17 @@ public class AppDrawerView extends FrameLayout {
             tv.setPadding(dp(8), dp(7), dp(8), dp(7));
             tv.setClickable(true);
             tv.setOnClickListener(v -> {
+                int direction = (idx >= filterMode) ? 1 : -1;
                 if (idx == 3) {
                     sortDesc = !sortDesc;
                     filterChips[3].setText(sortDesc ? "Z → A" : "A → Z");
+                    direction = sortDesc ? 1 : -1;
                 } else {
+                    if (filterMode == idx) return;
                     filterMode = idx;
                 }
                 styleChips();
-                populateGrid(searchBox.getText() == null ? "" : searchBox.getText().toString());
+                switchGridWith3DAnim(direction);
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
             if (i < 3) lp.rightMargin = dp(6);
@@ -200,6 +203,42 @@ public class AppDrawerView extends FrameLayout {
 
     public void setDrawerListener(DrawerListener listener) { this.listener = listener; }
     public void setApps(List<LauncherItem> apps) { allApps.clear(); allApps.addAll(apps); populated = false; }
+
+    private void switchGridWith3DAnim(int direction) {
+        final String query = searchBox.getText() == null ? "" : searchBox.getText().toString();
+        grid.animate().cancel();
+        grid.setCameraDistance(Math.max(1800f, getWidth() * 2.4f));
+        grid.setPivotX(grid.getWidth() * 0.5f);
+        grid.setPivotY(dp(120));
+        grid.animate()
+                .rotationY(-direction * 58f)
+                .scaleX(0.86f)
+                .scaleY(0.86f)
+                .alpha(0f)
+                .setDuration(190L)
+                .setInterpolator(new AccelerateDecelerateInterpolator())
+                .withEndAction(() -> {
+                    populateGrid(query);
+                    grid.setRotationY(direction * 58f);
+                    grid.setScaleX(0.86f);
+                    grid.setScaleY(0.86f);
+                    grid.setAlpha(0f);
+                    grid.animate()
+                            .rotationY(0f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .alpha(1f)
+                            .setDuration(300L)
+                            .setInterpolator(new DecelerateInterpolator(2.1f))
+                            .start();
+                    int maxStagger = Math.min(16, grid.getChildCount());
+                    for (int i = 0; i < maxStagger; i++) {
+                        android.view.View c = grid.getChildAt(i);
+                        if (c instanceof IconView) ((IconView) c).playElasticPop(i * 18);
+                    }
+                })
+                .start();
+    }
 
     private void populateGrid(String query) {
         grid.removeAllViews();

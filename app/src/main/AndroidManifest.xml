@@ -55,5 +55,16 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.NextLauncher3D" />
 
+        <!-- Real Notification Listener for Windows 10 Mobile Action Center -->
+        <service
+            android:name=".notif.LauncherNotificationService"
+            android:exported="true"
+            android:label="Next Launcher 3D Windows Shade"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
     </application>
 </manifest>

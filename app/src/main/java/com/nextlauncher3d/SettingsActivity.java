@@ -347,6 +347,52 @@ public class SettingsActivity extends Activity {
         themeCard.addView(tGrid);
         content.addView(themeCard);
 
+        // 4b. Dock Style & Windows Action Center
+        addSectionTitle("DOCK STYLE & WINDOWS SHADE");
+        LinearLayout dockCard = makeCard();
+        int curDock = tm.getDockStyle();
+        for (int i = 0; i < ThemeManager.DOCK_STYLE_NAMES.length; i++) {
+            final int dStyle = i;
+            TextView chip = makeChoiceChip((dStyle == curDock ? "●  " : "○  ") + ThemeManager.DOCK_STYLE_NAMES[i], dStyle == curDock);
+            chip.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(14), dp(10), dp(14), dp(10));
+            chip.setOnClickListener(v -> {
+                tm.setDockStyle(dStyle);
+                setResult(RESULT_OK);
+                renderAllSections();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(6);
+            dockCard.addView(chip, lp);
+        }
+
+        TextView resetDockBtn = makeChoiceChip("↺  Reset Dock Apps (or long-press any dock slot)", false);
+        resetDockBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        resetDockBtn.setOnClickListener(v -> {
+            tm.resetDockSlots();
+            setResult(RESULT_OK);
+            Toast.makeText(this, "Dock slots restored to default!", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams rdLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rdLp.bottomMargin = dp(8);
+        dockCard.addView(resetDockBtn, rdLp);
+
+        addSwitchRow(dockCard, "Windows Action Center (Swipe Down)", tm.isWindowsShadeEnabled(), checked -> {
+            tm.setWindowsShadeEnabled(checked);
+            setResult(RESULT_OK);
+        });
+
+        TextView notifAccessBtn = makeChoiceChip("Enable Live Notification Access (Windows Shade)", true);
+        notifAccessBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        notifAccessBtn.setOnClickListener(v -> {
+            try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+            catch (Exception e) { Toast.makeText(this, "Open Android Settings → Notification Access", Toast.LENGTH_SHORT).show(); }
+        });
+        dockCard.addView(notifAccessBtn);
+        content.addView(dockCard);
+
         // 5. Icon Shape (Original Icon first!)
         addSectionTitle("ICON SHAPE (OR ORIGINAL ICON)");
         LinearLayout iconCard = makeCard();
