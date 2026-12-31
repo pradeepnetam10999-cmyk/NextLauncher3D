@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Next Launcher 3D</string>
+    <string name="search_hint">Search apps…</string>
+    <string name="drop_remove">Remove</string>
+    <string name="drop_uninstall">Uninstall</string>
+    <string name="menu_title">3D Scene &amp; Effects</string>
+    <string name="btn_edit_mode">Edit / Shake</string>
+    <string name="btn_jelly_demo">Jelly Shake</string>
+    <string name="btn_toggle_gl">3D Grid FX</string>
+    <string name="btn_set_home">Set Default</string>
+    <string name="btn_done">Done</string>
+    <string name="folder_default_name">Folder</string>
+</resources>

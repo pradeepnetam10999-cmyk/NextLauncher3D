@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer orbital ring -->
+    <path
+        android:pathData="M54,18 A36,36 0 1,1 53.9,18 Z"
+        android:strokeWidth="3.5"
+        android:strokeColor="#00E5FF"
+        android:fillColor="#00000000" />
+    <!-- Tilted 3D ellipse ring -->
+    <path
+        android:pathData="M18,54 A36,15 0 1,0 90,54 A36,15 0 1,0 18,54 Z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#802979FF"
+        android:fillColor="#00000000" />
+    <!-- Inner glowing orb -->
+    <path
+        android:pathData="M54,32 A22,22 0 1,1 53.9,32 Z"
+        android:fillColor="#2979FF" />
+    <path
+        android:pathData="M54,36 A18,18 0 1,1 53.9,36 Z"
+        android:fillColor="#00B8D4" />
+    <!-- 3D N emblem -->
+    <path
+        android:pathData="M43,66 L43,42 L48,42 L60,58 L60,42 L65,42 L65,66 L60,66 L48,50 L48,66 Z"
+        android:fillColor="#FFFFFF" />
+</vector>
