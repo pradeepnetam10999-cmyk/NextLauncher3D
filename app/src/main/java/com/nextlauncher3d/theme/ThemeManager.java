@@ -6,17 +6,21 @@ import android.graphics.Color;
 
 import com.nextlauncher3d.R;
 
+import java.io.File;
+
 /**
- * Central preference engine for Next Launcher 3D v3.0 ("Fluid Engine"):
- * - 8 HD 3D Wallpaper & Accent Themes
- * - 6 Complete App Open & Close Animation Styles (+ 3 speed presets)
- * - 6 Home Page Transitions (starting with Parallax Card inspired by reference GIF)
- * - 5 Icon Frame Shapes
- * - Performance / Smooth GPU Mode, Live Ambient FX, Tilt Parallax, Sound FX, Labels
+ * Central preference engine for Next Launcher 3D v4.0 ("True 3D Fluid"):
+ * - 8 HD 3D Wallpaper & Accent Themes + Custom Gallery Wallpaper + System Wallpaper mode
+ * - 6 Complete App Open & Close Animation Styles (+ 4 speed presets incl. 1.0s Lush!)
+ * - 7 Dramatic Real 3D Home Page Transitions
+ * - 5 Icon Shapes (including pure untouched "Original Icon")
+ * - Widgets & Performance settings
  */
 public class ThemeManager {
-    private static final String PREFS = "next_launcher_3d_v3_prefs";
+    private static final String PREFS = "next_launcher_3d_v4_prefs";
     private static final String KEY_THEME = "theme_index";
+    private static final String KEY_WP_MODE = "wallpaper_mode"; // 0=Built-in Theme, 1=Custom Photo, 2=System Wallpaper
+    private static final String KEY_CUSTOM_WP_PATH = "custom_wallpaper_path";
     private static final String KEY_TRANSITION = "page_transition_mode";
     private static final String KEY_APP_ANIM = "app_open_close_anim";
     private static final String KEY_ANIM_SPEED = "anim_speed_mode";
@@ -26,14 +30,19 @@ public class ThemeManager {
     private static final String KEY_TILT_PARALLAX = "tilt_parallax";
     private static final String KEY_LIVE_FX = "live_ambient_fx";
     private static final String KEY_PERF_BOOST = "performance_boost_mode";
+    private static final String KEY_WIDGET_LIST = "home_widgets_json";
+
+    public static final int WP_MODE_THEME = 0;
+    public static final int WP_MODE_CUSTOM = 1;
+    public static final int WP_MODE_SYSTEM = 2;
 
     // Complete App Opening & Closing animation presets
-    public static final int APP_ANIM_SPRING_ZOOM = 0;   // Ref image #3: Elastic damped spring pop
-    public static final int APP_ANIM_IOS_FLUID = 1;     // Ref image #1: Smooth bottom-up iOS expand
-    public static final int APP_ANIM_CARD_SLIDE = 2;    // Ref image #2: Parallax card slide
-    public static final int APP_ANIM_ORB_MORPH = 3;     // Ref image #4: Circular radial orb burst
-    public static final int APP_ANIM_CUBE_FLIP = 4;     // Classic Next Launcher 3D flip
-    public static final int APP_ANIM_GLIDE_FADE = 5;    // Ultra-fast 120Hz minimal glide
+    public static final int APP_ANIM_SPRING_ZOOM = 0;
+    public static final int APP_ANIM_IOS_FLUID = 1;
+    public static final int APP_ANIM_CARD_SLIDE = 2;
+    public static final int APP_ANIM_ORB_MORPH = 3;
+    public static final int APP_ANIM_CUBE_FLIP = 4;
+    public static final int APP_ANIM_GLIDE_FADE = 5;
 
     public static final String[] APP_ANIM_NAMES = {
             "Elastic Spring Zoom",
@@ -45,27 +54,33 @@ public class ThemeManager {
     };
 
     public static final String[] APP_ANIM_DESCS = {
-            "Icon pops with damped spring bounce all the way to full screen & snaps back on close",
-            "Silky smooth bottom-up scale + fade just like fluid modern OS launch",
-            "Layered card slides sideways with peeking depth scale on open & close",
-            "Glowing circular orb bursts open from tapped icon & contracts back on close",
-            "Classic 3D perspective fold-open & fold-back transition",
-            "Minimal ultra-fast zero-overshoot transition for older phones"
+            "Originates from exact tapped icon with smooth damped spring bounce all the way open & back",
+            "Silky bottom-up full-screen expand & rounded-corner morph from icon to app & reverse",
+            "Layered peeking card slides sideways with 3D depth scaling on open & close",
+            "Glowing circular orb bursts straight out of the tapped icon & contracts back inside",
+            "Classic Next Launcher 3D perspective flip open & fold back to icon",
+            "Minimal ultra-fast zero-overshoot scale + fade transition"
     };
 
-    // Speed multipliers
-    public static final String[] SPEED_NAMES = {"Fast (0.75x)", "Smooth (1.0x)", "Cinematic (1.35x)"};
-    private static final float[] SPEED_FACTORS = {0.75f, 1.0f, 1.35f};
+    // Speed presets — default is Smooth (1.0x ~550ms) and users can pick Lush 1.0s!
+    public static final String[] SPEED_NAMES = {
+            "Snappy (0.4s)", "Smooth (0.65s)", "Lush 1s (1.0s)", "Cinematic (1.3s)"
+    };
+    private static final long[] BASE_OPEN_MS = {400L, 650L, 1000L, 1300L};
 
-    // Icon shapes
-    public static final int SHAPE_SQUIRCLE = 0;
-    public static final int SHAPE_CIRCLE = 1;
-    public static final int SHAPE_HEXAGON = 2;
-    public static final int SHAPE_DIAMOND = 3;
-    public static final int SHAPE_ORIGINAL = 4;
+    // Icon shapes — Original Icon clearly supported!
+    public static final int SHAPE_ORIGINAL = 0;
+    public static final int SHAPE_SQUIRCLE = 1;
+    public static final int SHAPE_CIRCLE = 2;
+    public static final int SHAPE_HEXAGON = 3;
+    public static final int SHAPE_DIAMOND = 4;
 
     public static final String[] SHAPE_NAMES = {
-            "Cyber Squircle", "Orb Circle", "Hexagon 3D", "Diamond Frame", "Clean Original"
+            "Original Icon (No Shape)",
+            "Cyber Squircle",
+            "Orb Circle",
+            "Hexagon 3D",
+            "Diamond Frame"
     };
 
     public static final class ThemeSpec {
@@ -103,10 +118,30 @@ public class ThemeManager {
         int i = prefs.getInt(KEY_THEME, 0);
         return (i >= 0 && i < THEMES.length) ? i : 0;
     }
-    public void setThemeIndex(int idx) { prefs.edit().putInt(KEY_THEME, Math.max(0, Math.min(THEMES.length - 1, idx))).apply(); }
+    public void setThemeIndex(int idx) {
+        prefs.edit()
+                .putInt(KEY_THEME, Math.max(0, Math.min(THEMES.length - 1, idx)))
+                .putInt(KEY_WP_MODE, WP_MODE_THEME)
+                .apply();
+    }
     public ThemeSpec getActiveTheme() { return THEMES[getThemeIndex()]; }
     public int getAccentColor() { return getActiveTheme().accentColor; }
     public int getSecondaryColor() { return getActiveTheme().secondaryColor; }
+
+    public int getWallpaperMode() { return prefs.getInt(KEY_WP_MODE, WP_MODE_THEME); }
+    public void setWallpaperMode(int mode) { prefs.edit().putInt(KEY_WP_MODE, mode).apply(); }
+
+    public String getCustomWallpaperPath() {
+        String p = prefs.getString(KEY_CUSTOM_WP_PATH, null);
+        if (p != null && new File(p).exists()) return p;
+        return null;
+    }
+    public void setCustomWallpaperPath(String path) {
+        prefs.edit()
+                .putString(KEY_CUSTOM_WP_PATH, path)
+                .putInt(KEY_WP_MODE, WP_MODE_CUSTOM)
+                .apply();
+    }
 
     public int getAppAnimStyle() {
         int i = prefs.getInt(KEY_APP_ANIM, APP_ANIM_SPRING_ZOOM);
@@ -115,19 +150,21 @@ public class ThemeManager {
     public void setAppAnimStyle(int style) { prefs.edit().putInt(KEY_APP_ANIM, style).apply(); }
 
     public int getAnimSpeedMode() {
-        int i = prefs.getInt(KEY_ANIM_SPEED, 1);
-        return (i >= 0 && i < SPEED_NAMES.length) ? i : 1;
+        int i = prefs.getInt(KEY_ANIM_SPEED, 2); // Default: Lush 1s (1.0s)!
+        return (i >= 0 && i < SPEED_NAMES.length) ? i : 2;
     }
     public void setAnimSpeedMode(int mode) { prefs.edit().putInt(KEY_ANIM_SPEED, mode).apply(); }
-    public long scaleDuration(long baseMs) { return Math.max(120L, Math.round(baseMs * SPEED_FACTORS[getAnimSpeedMode()])); }
 
-    public int getTransitionMode() { return prefs.getInt(KEY_TRANSITION, 0); }
+    public long getAppOpenDurationMs() { return BASE_OPEN_MS[getAnimSpeedMode()]; }
+    public long getAppCloseDurationMs() { return Math.max(320L, Math.round(BASE_OPEN_MS[getAnimSpeedMode()] * 0.90f)); }
+
+    public int getTransitionMode() { return prefs.getInt(KEY_TRANSITION, 1); } // Default: 3D Cube so 3D is immediately visible!
     public void setTransitionMode(int mode) { prefs.edit().putInt(KEY_TRANSITION, mode).apply(); }
 
-    public int getIconShape() { return prefs.getInt(KEY_ICON_SHAPE, SHAPE_SQUIRCLE); }
+    public int getIconShape() { return prefs.getInt(KEY_ICON_SHAPE, SHAPE_ORIGINAL); } // Default: crisp Original Icon!
     public void setIconShape(int shape) { prefs.edit().putInt(KEY_ICON_SHAPE, shape).apply(); }
 
-    public boolean isSoundEnabled() { return prefs.getBoolean(KEY_SOUND, false); } // Default off for snappy feel unless enabled
+    public boolean isSoundEnabled() { return prefs.getBoolean(KEY_SOUND, false); }
     public void setSoundEnabled(boolean on) { prefs.edit().putBoolean(KEY_SOUND, on).apply(); }
 
     public boolean isShowLabels() { return prefs.getBoolean(KEY_SHOW_LABELS, true); }
@@ -142,7 +179,9 @@ public class ThemeManager {
     public boolean isPerfBoostEnabled() { return prefs.getBoolean(KEY_PERF_BOOST, true); }
     public void setPerfBoostEnabled(boolean on) { prefs.edit().putBoolean(KEY_PERF_BOOST, on).apply(); }
 
-    /** Returns XML enter/exit anim resources for opening an Activity */
+    public String getSavedWidgetsJson() { return prefs.getString(KEY_WIDGET_LIST, null); }
+    public void setSavedWidgetsJson(String json) { prefs.edit().putString(KEY_WIDGET_LIST, json).apply(); }
+
     public int[] getOpenAnimRes() {
         switch (getAppAnimStyle()) {
             case APP_ANIM_IOS_FLUID:  return new int[]{R.anim.anim_ios_open_in, R.anim.anim_glide_out};
@@ -155,7 +194,6 @@ public class ThemeManager {
         }
     }
 
-    /** Returns XML enter/exit anim resources for closing/returning back to Launcher */
     public int[] getCloseAnimRes() {
         switch (getAppAnimStyle()) {
             case APP_ANIM_IOS_FLUID:  return new int[]{R.anim.anim_glide_in, R.anim.anim_ios_close_out};

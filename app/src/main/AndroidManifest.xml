@@ -9,6 +9,8 @@
     </queries>
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER_HINTS" />
 
     <application
         android:allowBackup="true"
@@ -20,7 +22,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NextLauncher3D">
 
-        <!-- Trampoline entry (Next Launcher 3D MainActivity.smali pattern) -->
         <activity
             android:name=".MainActivity"
             android:excludeFromRecents="true"
@@ -32,7 +33,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Lag-free 3D Home Launcher Activity -->
         <activity
             android:name=".LauncherActivity"
             android:clearTaskOnLaunch="true"
@@ -49,7 +49,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Dedicated Launcher Settings Screen -->
         <activity
             android:name=".SettingsActivity"
             android:exported="false"

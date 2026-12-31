@@ -2,8 +2,7 @@ package com.nextlauncher3d.ui;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -11,7 +10,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
@@ -20,17 +18,23 @@ import android.widget.ImageView;
 import com.nextlauncher3d.theme.ThemeManager;
 
 /**
- * Hardware-accelerated (RenderThread) complete App Opening & Closing animation overlay.
- * Expands smoothly from the exact tapped icon coordinates to full screen before launching,
- * and collapses smoothly all the way back to that exact icon when returning to the Launcher!
+ * Lush, butter-smooth RenderThread App Opening & Closing Morph Overlay:
+ * - Expands straight out of the exact tapped icon's (x, y, w, h) rect
+ * - Morphs corner radius smoothly from icon radius -> full screen 0px
+ * - Full configurable duration (default Lush 1.0s!) with glowing accent aura
+ * - Reverses smoothly all the way back into that exact icon when returning/closing!
  */
 public class AppLaunchOverlayView extends FrameLayout {
     private final View bgScrim;
     private final FrameLayout card;
+    private final GradientDrawable cardBg;
     private final ImageView iconImage;
+    private final View glowRing;
+    private final GradientDrawable glowBg;
     private final Rect lastRect = new Rect();
+
     private boolean hasPendingClose = false;
-    private Animator runningAnim;
+    private ValueAnimator animator;
 
     public AppLaunchOverlayView(Context context) {
         super(context);
@@ -38,164 +42,153 @@ public class AppLaunchOverlayView extends FrameLayout {
         setClickable(false);
 
         bgScrim = new View(context);
-        bgScrim.setBackgroundColor(Color.parseColor("#E6060D1A"));
+        bgScrim.setBackgroundColor(Color.parseColor("#E6040914"));
         addView(bgScrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        cardBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.parseColor("#FF0F1E36"), Color.parseColor("#FF060B16")});
+
         card = new FrameLayout(context);
+        card.setBackground(cardBg);
+
+        glowBg = new GradientDrawable();
+        glowBg.setShape(GradientDrawable.OVAL);
+        glowRing = new View(context);
+        glowRing.setBackground(glowBg);
+        card.addView(glowRing, new LayoutParams(dp(180), dp(180), Gravity.CENTER));
+
         iconImage = new ImageView(context);
         iconImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LayoutParams imgLp = new LayoutParams(dp(96), dp(96), Gravity.CENTER);
-        card.addView(iconImage, imgLp);
+        card.addView(iconImage, new LayoutParams(dp(104), dp(104), Gravity.CENTER));
 
         addView(card, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
-    private void cancelRunning() {
-        if (runningAnim != null) {
-            runningAnim.cancel();
-            runningAnim = null;
+    private void cancelAnim() {
+        if (animator != null) {
+            animator.cancel();
+            animator = null;
         }
-    }
-
-    private void styleCard(int accentColor, boolean circular) {
-        GradientDrawable gd = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor("#FF0D1B30"), Color.parseColor("#FF050A14")});
-        gd.setCornerRadius(circular ? dp(180) : dp(36));
-        gd.setStroke(dp(2), Color.argb(180, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
-        card.setBackground(gd);
     }
 
     public boolean hasPendingClose() {
         return hasPendingClose;
     }
 
-    public void playOpen(Rect sourceRect, Drawable icon, ThemeManager tm, Runnable onLaunched) {
-        cancelRunning();
+    public void playOpen(Rect sourceRect, Drawable icon, ThemeManager tm, Runnable onLaunch) {
+        cancelAnim();
+        float w = Math.max(1f, getWidth());
+        float h = Math.max(1f, getHeight());
         if (sourceRect != null && !sourceRect.isEmpty()) {
             lastRect.set(sourceRect);
         } else {
-            int cx = getWidth() / 2;
-            int cy = getHeight() / 2;
+            int cx = (int) (w / 2f);
+            int cy = (int) (h / 2f);
             lastRect.set(cx - dp(32), cy - dp(32), cx + dp(32), cy + dp(32));
         }
 
         int style = tm.getAppAnimStyle();
-        long dur = tm.scaleDuration(style == ThemeManager.APP_ANIM_GLIDE_FADE ? 220L : 340L);
+        long dur = tm.getAppOpenDurationMs();
         int accent = tm.getAccentColor();
 
         iconImage.setImageDrawable(icon);
-        styleCard(accent, style == ThemeManager.APP_ANIM_ORB_MORPH);
+        glowBg.setColor(Color.argb(65, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        cardBg.setStroke(dp(2), Color.argb(185, Color.red(accent), Color.green(accent), Color.blue(accent)));
+
         setVisibility(VISIBLE);
         setAlpha(1f);
-
-        float w = Math.max(1f, getWidth());
-        float h = Math.max(1f, getHeight());
-        float sx = Math.max(0.10f, lastRect.width() / w);
-        float sy = Math.max(0.10f, lastRect.height() / h);
-        float dx = lastRect.exactCenterX() - w * 0.5f;
-        float dy = lastRect.exactCenterY() - h * 0.5f;
-
+        card.setCameraDistance(Math.max(1800f, w * 2.5f));
         card.setPivotX(w * 0.5f);
         card.setPivotY(h * 0.5f);
-        card.setCameraDistance(w * getResources().getDisplayMetrics().density * 4.5f);
-        card.setRotationY(0f);
-        card.setScaleX(sx);
-        card.setScaleY(sy);
-        card.setTranslationX(dx);
-        card.setTranslationY(dy);
-        card.setAlpha(0.85f);
-        bgScrim.setAlpha(0f);
-        iconImage.setScaleX(1.3f);
-        iconImage.setScaleY(1.3f);
-        iconImage.setAlpha(1f);
 
-        AnimatorSet set = new AnimatorSet();
-        if (style == ThemeManager.APP_ANIM_CARD_SLIDE) {
-            card.setScaleX(0.88f);
-            card.setScaleY(0.88f);
-            card.setTranslationX(w * 0.55f);
-            card.setTranslationY(0f);
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0f, 1f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_X, w * 0.55f, 0f),
-                    ObjectAnimator.ofFloat(card, SCALE_X, 0.88f, 1f),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, 0.88f, 1f),
-                    ObjectAnimator.ofFloat(card, ALPHA, 0.5f, 1f)
-            );
-            set.setInterpolator(new DecelerateInterpolator(2.0f));
-        } else if (style == ThemeManager.APP_ANIM_CUBE_FLIP) {
-            card.setScaleX(0.75f);
-            card.setScaleY(0.75f);
-            card.setTranslationX(0f);
-            card.setTranslationY(0f);
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0f, 1f),
-                    ObjectAnimator.ofFloat(card, ROTATION_Y, -75f, 0f),
-                    ObjectAnimator.ofFloat(card, SCALE_X, 0.72f, 1f),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, 0.72f, 1f),
-                    ObjectAnimator.ofFloat(card, ALPHA, 0.4f, 1f)
-            );
-            set.setInterpolator(new DecelerateInterpolator(1.8f));
-        } else if (style == ThemeManager.APP_ANIM_IOS_FLUID) {
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0f, 1f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_X, dx, 0f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_Y, dy, 0f),
-                    ObjectAnimator.ofFloat(card, SCALE_X, sx, 1f),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, sy, 1f),
-                    ObjectAnimator.ofFloat(card, ALPHA, 0.8f, 1f),
-                    ObjectAnimator.ofFloat(iconImage, SCALE_X, 1.4f, 1f),
-                    ObjectAnimator.ofFloat(iconImage, SCALE_Y, 1.4f, 1f)
-            );
-            set.setInterpolator(new DecelerateInterpolator(2.2f));
-        } else if (style == ThemeManager.APP_ANIM_SPRING_ZOOM) {
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0f, 1f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_X, dx, 0f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_Y, dy, 0f),
-                    ObjectAnimator.ofFloat(card, SCALE_X, sx, 1f),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, sy, 1f),
-                    ObjectAnimator.ofFloat(card, ALPHA, 0.8f, 1f)
-            );
-            set.setInterpolator(new OvershootInterpolator(0.85f));
+        float sx = Math.max(0.08f, lastRect.width() / w);
+        float sy = Math.max(0.08f, lastRect.height() / h);
+        float dx = lastRect.exactCenterX() - w * 0.5f;
+        float dy = lastRect.exactCenterY() - h * 0.5f;
+        float startRadius = (style == ThemeManager.APP_ANIM_ORB_MORPH) ? dp(260) : dp(96);
+
+        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(dur);
+        if (style == ThemeManager.APP_ANIM_SPRING_ZOOM) {
+            va.setInterpolator(new OvershootInterpolator(0.75f));
         } else {
-            // ORB_MORPH or GLIDE_FADE
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0f, 1f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_X, dx, 0f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_Y, dy, 0f),
-                    ObjectAnimator.ofFloat(card, SCALE_X, sx, 1f),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, sy, 1f),
-                    ObjectAnimator.ofFloat(card, ALPHA, 0.6f, 1f)
-            );
-            set.setInterpolator(new DecelerateInterpolator(1.8f));
+            va.setInterpolator(new DecelerateInterpolator(2.1f));
         }
 
-        set.setDuration(dur);
-        set.addListener(new AnimatorListenerAdapter() {
+        final boolean[] launched = {false};
+        va.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            float ct = Math.max(0f, Math.min(1f, t));
+            bgScrim.setAlpha(Math.min(1f, ct * 1.15f));
+
+            float r = startRadius * (1f - ct);
+            cardBg.setCornerRadius(Math.max(0f, r));
+            cardBg.setStroke(Math.max(0, (int) (dp(2) * (1f - ct))),
+                    Color.argb((int) (190 * (1f - ct * 0.8f)), Color.red(accent), Color.green(accent), Color.blue(accent)));
+
+            if (style == ThemeManager.APP_ANIM_CARD_SLIDE) {
+                card.setTranslationX((1f - t) * w * 0.65f);
+                card.setTranslationY(0f);
+                card.setRotationY((1f - ct) * -18f);
+                float sc = 0.78f + 0.22f * t;
+                card.setScaleX(sc);
+                card.setScaleY(sc);
+            } else if (style == ThemeManager.APP_ANIM_CUBE_FLIP) {
+                card.setTranslationX(dx * (1f - t));
+                card.setTranslationY(dy * (1f - t));
+                card.setRotationY((1f - ct) * -82f);
+                card.setScaleX(sx + (1f - sx) * t);
+                card.setScaleY(sy + (1f - sy) * t);
+            } else {
+                card.setRotationY(0f);
+                card.setTranslationX(dx * (1f - t));
+                card.setTranslationY(dy * (1f - t));
+                card.setScaleX(sx + (1f - sx) * t);
+                card.setScaleY(sy + (1f - sy) * t);
+            }
+
+            card.setAlpha(0.65f + 0.35f * ct);
+            iconImage.setScaleX(1.35f - 0.35f * ct);
+            iconImage.setScaleY(1.35f - 0.35f * ct);
+            glowRing.setScaleX(0.6f + 1.8f * ct);
+            glowRing.setScaleY(0.6f + 1.8f * ct);
+            glowRing.setAlpha(1f - ct * 0.7f);
+
+            // Fire the real app launch right as the morph reaches ~78% full-screen so there's zero black pause!
+            if (!launched[0] && ct >= 0.78f && onLaunch != null) {
+                launched[0] = true;
+                hasPendingClose = true;
+                onLaunch.run();
+            }
+        });
+
+        va.addListener(new AnimatorListenerAdapter() {
             private boolean cancelled = false;
-            @Override public void onAnimationCancel(Animator a) { cancelled = true; }
-            @Override public void onAnimationEnd(Animator a) {
-                runningAnim = null;
-                if (!cancelled) {
+            @Override public void onAnimationCancel(Animator animation) { cancelled = true; }
+            @Override public void onAnimationEnd(Animator animation) {
+                animator = null;
+                if (!cancelled && !launched[0] && onLaunch != null) {
+                    launched[0] = true;
                     hasPendingClose = true;
-                    if (onLaunched != null) onLaunched.run();
+                    onLaunch.run();
                 }
             }
         });
-        runningAnim = set;
-        set.start();
+        animator = va;
+        va.start();
     }
 
     public void playClose(ThemeManager tm, Runnable onDone) {
         hasPendingClose = false;
-        cancelRunning();
+        cancelAnim();
 
         int style = tm.getAppAnimStyle();
-        long dur = tm.scaleDuration(style == ThemeManager.APP_ANIM_GLIDE_FADE ? 200L : 320L);
-        styleCard(tm.getAccentColor(), style == ThemeManager.APP_ANIM_ORB_MORPH);
+        long dur = tm.getAppCloseDurationMs();
+        int accent = tm.getAccentColor();
+
         setVisibility(VISIBLE);
+        setAlpha(1f);
 
         float w = Math.max(1f, getWidth());
         float h = Math.max(1f, getHeight());
@@ -203,49 +196,51 @@ public class AppLaunchOverlayView extends FrameLayout {
         float sy = Math.max(0.08f, lastRect.height() / h);
         float dx = lastRect.exactCenterX() - w * 0.5f;
         float dy = lastRect.exactCenterY() - h * 0.5f;
+        float endRadius = (style == ThemeManager.APP_ANIM_ORB_MORPH) ? dp(260) : dp(96);
 
         card.setPivotX(w * 0.5f);
         card.setPivotY(h * 0.5f);
-        card.setRotationY(0f);
-        card.setScaleX(1f);
-        card.setScaleY(1f);
-        card.setTranslationX(0f);
-        card.setTranslationY(0f);
-        card.setAlpha(1f);
-        bgScrim.setAlpha(0.9f);
+        card.setCameraDistance(Math.max(1800f, w * 2.5f));
 
-        AnimatorSet set = new AnimatorSet();
-        if (style == ThemeManager.APP_ANIM_CARD_SLIDE) {
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0.9f, 0f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_X, 0f, w * 0.85f),
-                    ObjectAnimator.ofFloat(card, SCALE_X, 1f, 0.84f),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, 1f, 0.84f),
-                    ObjectAnimator.ofFloat(card, ALPHA, 1f, 0f)
-            );
-        } else if (style == ThemeManager.APP_ANIM_CUBE_FLIP) {
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0.9f, 0f),
-                    ObjectAnimator.ofFloat(card, ROTATION_Y, 0f, 82f),
-                    ObjectAnimator.ofFloat(card, SCALE_X, 1f, 0.65f),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, 1f, 0.65f),
-                    ObjectAnimator.ofFloat(card, ALPHA, 1f, 0f)
-            );
-        } else {
-            set.playTogether(
-                    ObjectAnimator.ofFloat(bgScrim, ALPHA, 0.9f, 0f),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_X, 0f, dx),
-                    ObjectAnimator.ofFloat(card, TRANSLATION_Y, 0f, dy),
-                    ObjectAnimator.ofFloat(card, SCALE_X, 1f, sx),
-                    ObjectAnimator.ofFloat(card, SCALE_Y, 1f, sy),
-                    ObjectAnimator.ofFloat(card, ALPHA, 1f, 0f)
-            );
-        }
-        set.setInterpolator(new AccelerateInterpolator(1.35f));
-        set.setDuration(dur);
-        set.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator a) {
-                runningAnim = null;
+        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(dur);
+        va.setInterpolator(new DecelerateInterpolator(2.0f));
+        va.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            bgScrim.setAlpha((1f - t) * 0.92f);
+            cardBg.setCornerRadius(endRadius * t);
+            cardBg.setStroke(Math.max(0, (int) (dp(2) * (1f - t * 0.5f))),
+                    Color.argb((int) (185 * (1f - t * 0.7f)), Color.red(accent), Color.green(accent), Color.blue(accent)));
+
+            if (style == ThemeManager.APP_ANIM_CARD_SLIDE) {
+                card.setTranslationX(t * w * 0.92f);
+                card.setTranslationY(0f);
+                card.setRotationY(t * 22f);
+                float sc = 1f - 0.24f * t;
+                card.setScaleX(sc);
+                card.setScaleY(sc);
+            } else if (style == ThemeManager.APP_ANIM_CUBE_FLIP) {
+                card.setTranslationX(dx * t);
+                card.setTranslationY(dy * t);
+                card.setRotationY(t * 82f);
+                card.setScaleX(1f + (sx - 1f) * t);
+                card.setScaleY(1f + (sy - 1f) * t);
+            } else {
+                card.setRotationY(0f);
+                card.setTranslationX(dx * t);
+                card.setTranslationY(dy * t);
+                card.setScaleX(1f + (sx - 1f) * t);
+                card.setScaleY(1f + (sy - 1f) * t);
+            }
+
+            card.setAlpha(1f - t * 0.95f);
+            glowRing.setScaleX(2.0f - 1.3f * t);
+            glowRing.setScaleY(2.0f - 1.3f * t);
+            glowRing.setAlpha((1f - t) * 0.7f);
+        });
+        va.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                animator = null;
                 setVisibility(GONE);
                 card.setTranslationX(0f);
                 card.setTranslationY(0f);
@@ -255,16 +250,16 @@ public class AppLaunchOverlayView extends FrameLayout {
                 if (onDone != null) onDone.run();
             }
         });
-        runningAnim = set;
-        set.start();
+        animator = va;
+        va.start();
     }
 
-    /** Full open -> brief hold -> close live preview used inside SettingsActivity! */
+    /** Full open -> hold -> close live preview used inside SettingsActivity! */
     public void playPreview(Drawable icon, ThemeManager tm) {
         int cx = getWidth() / 2;
         int cy = getHeight() / 2;
-        Rect r = new Rect(cx - dp(34), cy - dp(34), cx + dp(34), cy + dp(34));
-        playOpen(r, icon, tm, () -> postDelayed(() -> playClose(tm, null), 260L));
+        Rect r = new Rect(cx - dp(36), cy - dp(36), cx + dp(36), cy + dp(36));
+        playOpen(r, icon, tm, () -> postDelayed(() -> playClose(tm, null), 350L));
     }
 
     private int dp(int v) {

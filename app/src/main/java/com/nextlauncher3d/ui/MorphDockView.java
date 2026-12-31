@@ -130,6 +130,11 @@ public class MorphDockView extends FrameLayout {
         this.listener = listener;
     }
 
+    public View getTabView(int index) {
+        if (index >= 0 && index < tabs.length) return tabs[index];
+        return this;
+    }
+
     public void applyTheme(int accent) {
         this.accentColor = accent;
 

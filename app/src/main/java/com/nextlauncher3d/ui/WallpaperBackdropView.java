@@ -11,14 +11,18 @@ import android.util.DisplayMetrics;
 import android.view.View;
 
 import com.nextlauncher3d.perf.PerformanceEngine;
+import com.nextlauncher3d.theme.ThemeManager;
 
 /**
- * Lag-free HD wallpaper view using downsampled {@link Bitmap.Config#RGB_565}
- * cached in {@link PerformanceEngine}'s LRU cache (50% less RAM, 2x faster GPU blitting).
+ * Supports all 3 wallpaper modes seamlessly:
+ * 0: Built-in HD 3D Theme wallpaper (RGB_565 LRU cached)
+ * 1: Custom Gallery Photo chosen by the user (RGB_565 downsampled)
+ * 2: System / Live Wallpaper pass-through (fully transparent!)
  */
 public class WallpaperBackdropView extends View {
     private Bitmap bitmap;
-    private int currentResId = -1;
+    private String currentKey = "";
+    private int wallpaperMode = ThemeManager.WP_MODE_THEME;
     private float pageParallax = 0f;
     private float tiltX = 0f;
     private float tiltY = 0f;
@@ -29,12 +33,33 @@ public class WallpaperBackdropView extends View {
         super(context);
     }
 
-    public void setWallpaperRes(int resId) {
-        if (resId == currentResId && bitmap != null && !bitmap.isRecycled()) return;
-        currentResId = resId;
+    public void applyThemeManager(ThemeManager tm) {
+        int mode = tm.getWallpaperMode();
+        this.wallpaperMode = mode;
 
-        String cacheKey = "wp_565_" + resId;
-        Bitmap cached = PerformanceEngine.get().getBitmap(cacheKey);
+        if (mode == ThemeManager.WP_MODE_SYSTEM) {
+            currentKey = "system";
+            bitmap = null;
+            invalidate();
+            return;
+        }
+
+        if (mode == ThemeManager.WP_MODE_CUSTOM) {
+            String path = tm.getCustomWallpaperPath();
+            if (path != null) {
+                loadCustomFile(path);
+                return;
+            }
+        }
+        setWallpaperRes(tm.getActiveTheme().wallpaperRes);
+    }
+
+    private void loadCustomFile(String path) {
+        String key = "custom_" + path + "_" + new java.io.File(path).lastModified();
+        if (key.equals(currentKey) && bitmap != null && !bitmap.isRecycled()) return;
+        currentKey = key;
+
+        Bitmap cached = PerformanceEngine.get().getBitmap(key);
         if (cached != null && !cached.isRecycled()) {
             bitmap = cached;
             invalidate();
@@ -42,28 +67,59 @@ public class WallpaperBackdropView extends View {
         }
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        int reqW = Math.max(540, dm.widthPixels);
-        int reqH = Math.max(960, dm.heightPixels);
-
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeResource(getResources(), resId, bounds);
+        BitmapFactory.decodeFile(path, bounds);
 
         int sample = 1;
-        while ((bounds.outHeight / sample) > reqH * 1.4f && (bounds.outWidth / sample) > reqW * 1.4f) {
+        while ((bounds.outHeight / sample) > Math.max(960, dm.heightPixels) * 1.4f
+                && (bounds.outWidth / sample) > Math.max(540, dm.widthPixels) * 1.4f) {
             sample *= 2;
         }
 
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inSampleSize = sample;
-        opts.inPreferredConfig = Bitmap.Config.RGB_565; // Half the RAM & super fast GPU upload
-        opts.inDither = true;
+        opts.inPreferredConfig = Bitmap.Config.RGB_565;
+        try {
+            bitmap = BitmapFactory.decodeFile(path, opts);
+            if (bitmap != null) PerformanceEngine.get().putBitmap(key, bitmap);
+        } catch (OutOfMemoryError e) {
+            opts.inSampleSize = Math.max(2, sample * 2);
+            bitmap = BitmapFactory.decodeFile(path, opts);
+        }
+        invalidate();
+    }
 
+    public void setWallpaperRes(int resId) {
+        String key = "wp_565_" + resId;
+        if (key.equals(currentKey) && bitmap != null && !bitmap.isRecycled()) return;
+        currentKey = key;
+
+        Bitmap cached = PerformanceEngine.get().getBitmap(key);
+        if (cached != null && !cached.isRecycled()) {
+            bitmap = cached;
+            invalidate();
+            return;
+        }
+
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeResource(getResources(), resId, bounds);
+
+        int sample = 1;
+        while ((bounds.outHeight / sample) > Math.max(960, dm.heightPixels) * 1.4f
+                && (bounds.outWidth / sample) > Math.max(540, dm.widthPixels) * 1.4f) {
+            sample *= 2;
+        }
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        opts.inPreferredConfig = Bitmap.Config.RGB_565;
+        opts.inDither = true;
         try {
             bitmap = BitmapFactory.decodeResource(getResources(), resId, opts);
-            if (bitmap != null) {
-                PerformanceEngine.get().putBitmap(cacheKey, bitmap);
-            }
+            if (bitmap != null) PerformanceEngine.get().putBitmap(key, bitmap);
         } catch (OutOfMemoryError e) {
             opts.inSampleSize = Math.max(2, sample * 2);
             bitmap = BitmapFactory.decodeResource(getResources(), resId, opts);
@@ -89,6 +145,11 @@ public class WallpaperBackdropView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (wallpaperMode == ThemeManager.WP_MODE_SYSTEM) {
+            // Transparent so the real Android System / Live Wallpaper shows right through!
+            canvas.drawColor(Color.parseColor("#24020612"));
+            return;
+        }
         if (bitmap == null || bitmap.isRecycled()) {
             canvas.drawColor(Color.parseColor("#040914"));
             return;
@@ -109,6 +170,6 @@ public class WallpaperBackdropView extends View {
 
         dstRect.set(left, top, left + dw, top + dh);
         canvas.drawBitmap(bitmap, null, dstRect, paint);
-        canvas.drawColor(Color.parseColor("#2E020612"));
+        canvas.drawColor(Color.parseColor("#2C020612"));
     }
 }

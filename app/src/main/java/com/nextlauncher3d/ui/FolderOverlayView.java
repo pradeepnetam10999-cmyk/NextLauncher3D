@@ -2,10 +2,11 @@ package com.nextlauncher3d.ui;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.view.animation.AccelerateInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -16,8 +17,8 @@ import android.widget.TextView;
 import com.nextlauncher3d.model.LauncherItem;
 
 /**
- * Hardware-accelerated Folder Overlay using RenderThread {@link android.view.ViewPropertyAnimator}
- * (real touch hit-boxes, zero lag, inline folder rename!).
+ * Fluid origin-expanding Folder Overlay: expands smoothly straight out of the exact
+ * tapped folder icon (x, y) and collapses smoothly back into that exact folder icon!
  */
 public class FolderOverlayView extends FrameLayout {
     public interface FolderListener {
@@ -29,6 +30,7 @@ public class FolderOverlayView extends FrameLayout {
     private final LinearLayout panel;
     private final EditText titleEdit;
     private final GridLayout grid;
+    private final Rect originRect = new Rect();
     private LauncherItem currentFolder;
     private FolderListener listener;
 
@@ -88,22 +90,24 @@ public class FolderOverlayView extends FrameLayout {
         titleEdit.setTextColor(accent);
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor("#F00A1526"), Color.parseColor("#F0050B16")});
+                new int[]{Color.parseColor("#F20A1526"), Color.parseColor("#F2050B16")});
         bg.setCornerRadius(dp(26));
         bg.setStroke(dp(1), Color.argb(175, Color.red(accent), Color.green(accent), Color.blue(accent)));
         panel.setBackground(bg);
     }
 
-    public void setFolderListener(FolderListener listener) {
-        this.listener = listener;
-    }
+    public void setFolderListener(FolderListener listener) { this.listener = listener; }
 
-    public void open(LauncherItem folder) {
+    public void open(LauncherItem folder, Rect srcRect) {
         this.currentFolder = folder;
+        if (srcRect != null && !srcRect.isEmpty()) originRect.set(srcRect);
+        else originRect.setEmpty();
+
         titleEdit.setText(folder.title);
         grid.removeAllViews();
 
-        for (LauncherItem child : folder.children) {
+        for (int i = 0; i < folder.children.size(); i++) {
+            final LauncherItem child = folder.children.get(i);
             IconView iconView = new IconView(getContext(), child, true, iconShape, accentColor, secondaryColor);
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
             lp.width = dp(86);
@@ -117,23 +121,38 @@ public class FolderOverlayView extends FrameLayout {
                 if (listener != null && currentFolder != null) {
                     listener.onRemoveFromFolder(currentFolder, child);
                     if (currentFolder.children.isEmpty()) close();
-                    else open(currentFolder);
+                    else open(currentFolder, originRect);
                 }
                 return true;
             });
             grid.addView(iconView, lp);
+            iconView.playElasticPop(i * 30);
+        }
+
+        float dx = 0f, dy = 0f;
+        if (!originRect.isEmpty() && getWidth() > 0 && getHeight() > 0) {
+            dx = originRect.exactCenterX() - getWidth() * 0.5f;
+            dy = originRect.exactCenterY() - getHeight() * 0.5f;
         }
 
         animate().cancel();
         panel.animate().cancel();
         setVisibility(VISIBLE);
         setAlpha(0f);
-        panel.setScaleX(0.75f);
-        panel.setScaleY(0.75f);
-        panel.setAlpha(0f);
-        animate().alpha(1f).setDuration(180L).start();
-        panel.animate().scaleX(1f).scaleY(1f).alpha(1f)
-                .setDuration(260L).setInterpolator(new OvershootInterpolator(1.25f)).start();
+        panel.setTranslationX(dx);
+        panel.setTranslationY(dy);
+        panel.setScaleX(0.22f);
+        panel.setScaleY(0.22f);
+        panel.setAlpha(0.2f);
+
+        animate().alpha(1f).setDuration(300L).start();
+        panel.animate()
+                .translationX(0f).translationY(0f)
+                .scaleX(1f).scaleY(1f)
+                .alpha(1f)
+                .setDuration(420L)
+                .setInterpolator(new OvershootInterpolator(0.95f))
+                .start();
     }
 
     public void close() {
@@ -145,22 +164,30 @@ public class FolderOverlayView extends FrameLayout {
                 listener.onFolderRenamed(currentFolder, newTitle);
             }
         }
+        float dx = 0f, dy = 0f;
+        if (!originRect.isEmpty() && getWidth() > 0 && getHeight() > 0) {
+            dx = originRect.exactCenterX() - getWidth() * 0.5f;
+            dy = originRect.exactCenterY() - getHeight() * 0.5f;
+        }
+
         animate().cancel();
         panel.animate().cancel();
-        animate().alpha(0f).setDuration(170L).start();
-        panel.animate().scaleX(0.78f).scaleY(0.78f).alpha(0f)
-                .setDuration(170L).setInterpolator(new AccelerateInterpolator(1.2f))
+        animate().alpha(0f).setDuration(280L).start();
+        panel.animate()
+                .translationX(dx).translationY(dy)
+                .scaleX(0.18f).scaleY(0.18f)
+                .alpha(0f)
+                .setDuration(320L)
+                .setInterpolator(new AccelerateDecelerateInterpolator())
                 .withEndAction(() -> {
                     setVisibility(GONE);
+                    panel.setTranslationX(0f);
+                    panel.setTranslationY(0f);
                     currentFolder = null;
                 }).start();
     }
 
-    public boolean isOpen() {
-        return getVisibility() == VISIBLE;
-    }
+    public boolean isOpen() { return getVisibility() == VISIBLE; }
 
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }

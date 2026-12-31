@@ -25,9 +25,11 @@ import com.nextlauncher3d.perf.PerformanceEngine;
 import com.nextlauncher3d.theme.ThemeManager;
 
 /**
- * Lag-free GPU hardware-accelerated IconView (ZERO LAYER_TYPE_SOFTWARE!).
- * Pre-renders each styled icon once into a cached GPU bitmap texture via {@link PerformanceEngine}.
- * Delivers instant, rock-solid press spring feedback via RenderThread {@link android.view.ViewPropertyAnimator}.
+ * Lag-free GPU hardware-accelerated IconView supporting:
+ * - Pure untouched Original Icon mode (SHAPE_ORIGINAL: zero frame, zero border, zero cropping!)
+ * - 4 optional 3D shapes (Cyber Squircle, Orb Circle, Hexagon 3D, Diamond Frame)
+ * - Cached GPU Bitmap textures via {@link PerformanceEngine}
+ * - Silky spring press feedback via RenderThread {@link android.view.ViewPropertyAnimator}
  */
 public class IconView extends FrameLayout {
     private static final OvershootInterpolator SPRING = new OvershootInterpolator(2.2f);
@@ -50,7 +52,7 @@ public class IconView extends FrameLayout {
         int pad = dp(3);
         setPadding(pad, pad, pad, pad);
 
-        int iconSize = dp(showLabel ? 58 : 50);
+        int iconSize = dp(showLabel ? 56 : 50);
 
         imageView = new ImageView(context);
         imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -92,47 +94,37 @@ public class IconView extends FrameLayout {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 animate().cancel();
-                animate().scaleX(0.88f).scaleY(0.88f).setDuration(85L).start();
+                animate().scaleX(0.86f).scaleY(0.86f).setDuration(90L).start();
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 animate().cancel();
-                animate().scaleX(1f).scaleY(1f).setDuration(260L).setInterpolator(SPRING).start();
+                animate().scaleX(1f).scaleY(1f).setDuration(300L).setInterpolator(SPRING).start();
                 break;
         }
         return super.onTouchEvent(event);
     }
 
-    public LauncherItem getItem() {
-        return item;
-    }
+    public LauncherItem getItem() { return item; }
+    public void setEditMode(boolean editMode) { deleteBadge.setVisibility(editMode ? VISIBLE : GONE); }
+    public void setOnDeleteClickListener(OnClickListener listener) { this.deleteClickListener = listener; }
 
-    public void setEditMode(boolean editMode) {
-        deleteBadge.setVisibility(editMode ? VISIBLE : GONE);
-    }
-
-    public void setOnDeleteClickListener(OnClickListener listener) {
-        this.deleteClickListener = listener;
-    }
-
-    /** Crisp GPU-accelerated elastic spring bounce (inspired by reference GIF #3) */
     public void playElasticPop(int delayMs) {
         animate().cancel();
-        setScaleX(0.78f);
-        setScaleY(0.78f);
+        setScaleX(0.76f);
+        setScaleY(0.76f);
         animate()
-                .scaleX(1f)
-                .scaleY(1f)
+                .scaleX(1f).scaleY(1f)
                 .setStartDelay(delayMs)
-                .setDuration(420L)
-                .setInterpolator(new OvershootInterpolator(2.6f))
+                .setDuration(460L)
+                .setInterpolator(new OvershootInterpolator(2.4f))
                 .start();
     }
 
     private Bitmap getOrRenderBitmap(LauncherItem item, int iconSize, int shapeMode, int accent, int sec) {
         String key = item.isFolder()
-                ? "fld_" + item.id + "_" + item.children.size() + "_" + shapeMode + "_" + accent
-                : "ico_" + item.id + "_" + iconSize + "_" + shapeMode + "_" + accent;
+                ? "fld4_" + item.id + "_" + item.children.size() + "_" + shapeMode + "_" + accent
+                : "ico4_" + item.id + "_" + iconSize + "_" + shapeMode + "_" + accent;
 
         Bitmap cached = PerformanceEngine.get().getBitmap(key);
         if (cached != null && !cached.isRecycled()) return cached;
@@ -154,8 +146,7 @@ public class IconView extends FrameLayout {
                 double a = Math.toRadians(60 * i - 30);
                 float x = cx + (float) (Math.cos(a) * r * 1.03f);
                 float y = cy + (float) (Math.sin(a) * r * 1.03f);
-                if (i == 0) p.moveTo(x, y);
-                else p.lineTo(x, y);
+                if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
             }
             p.close();
         } else if (mode == ThemeManager.SHAPE_DIAMOND) {
@@ -179,22 +170,19 @@ public class IconView extends FrameLayout {
         float left = cx - r;
         float top = cy - r;
 
-        int accentSoft = Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent));
-        int accentStroke = Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent));
-
         if (item.isFolder()) {
-            Path frame = buildFramePath(cx, cy, r + 2f,
+            Path frame = buildFramePath(cx, cy, r + 1.5f,
                     shapeMode == ThemeManager.SHAPE_ORIGINAL ? ThemeManager.SHAPE_SQUIRCLE : shapeMode);
             Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
             bg.setShader(new LinearGradient(left, top, left + iconSize, top + iconSize,
-                    Color.argb(220, Color.red(sec) / 5 + 8, Color.green(sec) / 5 + 18, Color.blue(sec) / 4 + 32),
-                    Color.parseColor("#DD060E1C"), Shader.TileMode.CLAMP));
+                    Color.argb(210, Color.red(sec) / 5 + 10, Color.green(sec) / 5 + 20, Color.blue(sec) / 4 + 36),
+                    Color.parseColor("#CC060E1C"), Shader.TileMode.CLAMP));
             canvas.drawPath(frame, bg);
 
             Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
             border.setStyle(Paint.Style.STROKE);
-            border.setStrokeWidth(2.6f);
-            border.setColor(accentStroke);
+            border.setStrokeWidth(2.2f);
+            border.setColor(Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)));
             canvas.drawPath(frame, border);
 
             float innerPad = iconSize * 0.16f;
@@ -211,35 +199,40 @@ public class IconView extends FrameLayout {
             return;
         }
 
-        if (shapeMode != ThemeManager.SHAPE_ORIGINAL) {
-            Path frame = buildFramePath(cx, cy, r + 2.2f, shapeMode);
-            Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG);
-            plate.setColor(accentSoft);
-            canvas.drawPath(frame, plate);
-
-            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-            stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeWidth(1.9f);
-            stroke.setColor(accentStroke);
-            canvas.drawPath(frame, stroke);
-
-            canvas.save();
-            canvas.clipPath(buildFramePath(cx, cy, r - 0.8f, shapeMode));
+        // Pure untouched Original Icon — no frame, no border, no cropping, no tint!
+        if (shapeMode == ThemeManager.SHAPE_ORIGINAL) {
             if (item.icon != null) {
-                int pad = shapeMode == ThemeManager.SHAPE_DIAMOND ? (int) (iconSize * 0.13f) : 3;
-                item.icon.setBounds((int) left + pad, (int) top + pad,
-                        (int) (left + iconSize) - pad, (int) (top + iconSize) - pad);
+                item.icon.setBounds((int) left, (int) top, (int) (left + iconSize), (int) (top + iconSize));
                 item.icon.draw(canvas);
             }
-            Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sheen.setShader(new LinearGradient(left, top, left, cy,
-                    Color.parseColor("#30FFFFFF"), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            canvas.drawRect(left, top, left + iconSize, cy, sheen);
-            canvas.restore();
-        } else if (item.icon != null) {
-            item.icon.setBounds((int) left, (int) top, (int) (left + iconSize), (int) (top + iconSize));
+            return;
+        }
+
+        // Optional shaped 3D frame
+        Path frame = buildFramePath(cx, cy, r + 2.0f, shapeMode);
+        Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG);
+        plate.setColor(Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        canvas.drawPath(frame, plate);
+
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(1.9f);
+        stroke.setColor(Color.argb(155, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        canvas.drawPath(frame, stroke);
+
+        canvas.save();
+        canvas.clipPath(buildFramePath(cx, cy, r - 0.8f, shapeMode));
+        if (item.icon != null) {
+            int pad = shapeMode == ThemeManager.SHAPE_DIAMOND ? (int) (iconSize * 0.13f) : 3;
+            item.icon.setBounds((int) left + pad, (int) top + pad,
+                    (int) (left + iconSize) - pad, (int) (top + iconSize) - pad);
             item.icon.draw(canvas);
         }
+        Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+        sheen.setShader(new LinearGradient(left, top, left, cy,
+                Color.parseColor("#32FFFFFF"), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        canvas.drawRect(left, top, left + iconSize, cy, sheen);
+        canvas.restore();
     }
 
     private int dp(int v) {

@@ -1,14 +1,18 @@
 package com.nextlauncher3d;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.WallpaperManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.ImageView;
@@ -23,23 +27,32 @@ import com.nextlauncher3d.theme.ThemeManager;
 import com.nextlauncher3d.ui.AppLaunchOverlayView;
 import com.nextlauncher3d.ui.WorkspacePagerView;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+
 /**
- * Dedicated full-screen Launcher Settings Activity (cleanly separated from Home Screen!).
- * Lets the user customize:
- * - App Open & Close Animation (6 styles + Live Preview + Speed)
- * - Home Screen Page Transition (6 styles)
- * - 8 Full-HD 3D Themes (visual thumbnail grid)
- * - 5 Icon Frame Shapes & Labels
- * - Performance & Memory Engine (real RAM readout, Cache Trim, Smooth GPU Mode)
- * - System (Default Home, Reset Layout)
+ * Dedicated full-screen Launcher Settings Activity (v4.0):
+ * - Complete App Open/Close Animations (6 styles + Lush 1.0s speed + Live Preview)
+ * - Live 3D Page Transition Preview Stage (7 true perspective 3D modes!)
+ * - Real Wallpaper Picker (Custom Gallery Photo, System/Live Wallpaper, 8 HD 3D Themes)
+ * - Widgets launcher button (+ Add Widget)
+ * - Icon Shape (Original Icon default + 4 optional 3D shapes)
+ * - Real RAM & Memory Engine
  */
 public class SettingsActivity extends Activity {
     public static final String EXTRA_RESET_LAYOUT = "extra_reset_layout";
+    public static final String EXTRA_OPEN_WIDGETS = "extra_open_widgets";
+    private static final int REQ_PICK_WALLPAPER = 4001;
 
     private ThemeManager tm;
     private LinearLayout content;
     private TextView memoryText;
     private AppLaunchOverlayView previewOverlay;
+    private FrameLayout transStage;
+    private View demoCardA;
+    private View demoCardB;
+    private ValueAnimator transDemoAnim;
     private int accent;
 
     @Override
@@ -55,7 +68,6 @@ public class SettingsActivity extends Activity {
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setPadding(dp(16), getStatusBarHeight() + dp(10), dp(16), dp(20));
 
-        // Clean Top Header
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -67,7 +79,7 @@ public class SettingsActivity extends Activity {
         backBtn.setTypeface(null, Typeface.BOLD);
         backBtn.setPadding(dp(10), dp(8), dp(14), dp(8));
         backBtn.setClickable(true);
-        backBtn.setOnClickListener(v -> finish());
+        backBtn.setOnClickListener(v -> finishWithAnim());
         header.addView(backBtn);
 
         TextView title = new TextView(this);
@@ -105,7 +117,51 @@ public class SettingsActivity extends Activity {
         accent = tm.getAccentColor();
         content.removeAllViews();
 
-        // 1. App Opening & Closing Animation
+        // 1. Live 3D Page Transition Selector + Preview Stage
+        addSectionTitle("HOME SCREEN 3D PAGE TRANSITION");
+        LinearLayout pageCard = makeCard();
+
+        transStage = new FrameLayout(this);
+        transStage.setClipChildren(false);
+        transStage.setClipToPadding(false);
+        GradientDrawable stageBg = new GradientDrawable();
+        stageBg.setColor(Color.parseColor("#66040A16"));
+        stageBg.setCornerRadius(dp(14));
+        stageBg.setStroke(dp(1), Color.parseColor("#33FFFFFF"));
+        transStage.setBackground(stageBg);
+
+        demoCardA = makeDemoCard("PAGE 1", accent);
+        demoCardB = makeDemoCard("PAGE 2", tm.getSecondaryColor());
+        FrameLayout.LayoutParams dcLp = new FrameLayout.LayoutParams(dp(110), dp(74), Gravity.CENTER);
+        transStage.addView(demoCardA, dcLp);
+        transStage.addView(demoCardB, new FrameLayout.LayoutParams(dp(110), dp(74), Gravity.CENTER));
+
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(104));
+        stLp.bottomMargin = dp(10);
+        pageCard.addView(transStage, stLp);
+
+        int curTrans = tm.getTransitionMode();
+        for (int i = 0; i < WorkspacePagerView.TRANSITION_NAMES.length; i++) {
+            final int mode = i;
+            TextView chip = makeChoiceChip((mode == curTrans ? "●  " : "○  ") + WorkspacePagerView.TRANSITION_NAMES[i], mode == curTrans);
+            chip.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(14), dp(10), dp(14), dp(10));
+            chip.setOnClickListener(v -> {
+                tm.setTransitionMode(mode);
+                setResult(RESULT_OK);
+                renderAllSections();
+                playTransitionPreview(mode);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(6);
+            pageCard.addView(chip, lp);
+        }
+        content.addView(pageCard);
+        playTransitionPreview(curTrans);
+
+        // 2. App Opening & Closing Animation
         addSectionTitle("APP OPENING & CLOSING ANIMATION");
         LinearLayout animCard = makeCard();
         int curAnim = tm.getAppAnimStyle();
@@ -116,7 +172,7 @@ public class SettingsActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(11), dp(12), dp(11));
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
             row.setClickable(true);
             row.setBackground(makeOptionBg(selected));
 
@@ -125,20 +181,20 @@ public class SettingsActivity extends Activity {
             TextView name = new TextView(this);
             name.setText((selected ? "●  " : "○  ") + ThemeManager.APP_ANIM_NAMES[i]);
             name.setTextColor(selected ? accent : Color.WHITE);
-            name.setTextSize(14f);
+            name.setTextSize(13.5f);
             name.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
             textCol.addView(name);
 
             TextView desc = new TextView(this);
             desc.setText(ThemeManager.APP_ANIM_DESCS[i]);
             desc.setTextColor(Color.parseColor("#90ACC8"));
-            desc.setTextSize(11f);
+            desc.setTextSize(10.8f);
             textCol.addView(desc);
 
             row.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView previewBtn = new TextView(this);
-            previewBtn.setText("▶ Preview");
+            previewBtn.setText("▶ Play");
             previewBtn.setTextColor(accent);
             previewBtn.setTextSize(11f);
             previewBtn.setTypeface(null, Typeface.BOLD);
@@ -166,56 +222,82 @@ public class SettingsActivity extends Activity {
             animCard.addView(row, rLp);
         }
 
-        // Animation Speed row
         TextView speedLbl = new TextView(this);
-        speedLbl.setText("Animation Speed");
+        speedLbl.setText("Animation Speed (Full Open → Close Duration)");
         speedLbl.setTextColor(Color.parseColor("#A8C2DC"));
         speedLbl.setTextSize(12f);
         speedLbl.setPadding(dp(4), dp(6), dp(4), dp(6));
         animCard.addView(speedLbl);
 
-        LinearLayout speedRow = new LinearLayout(this);
-        speedRow.setOrientation(LinearLayout.HORIZONTAL);
+        GridLayout speedGrid = new GridLayout(this);
+        speedGrid.setColumnCount(2);
         int curSpeed = tm.getAnimSpeedMode();
+        int spW = (getResources().getDisplayMetrics().widthPixels - dp(68)) / 2;
         for (int i = 0; i < ThemeManager.SPEED_NAMES.length; i++) {
             final int sIdx = i;
-            TextView chip = makeChoiceChip(ThemeManager.SPEED_NAMES[i], i == curSpeed);
+            TextView chip = makeChoiceChip((i == curSpeed ? "● " : "") + ThemeManager.SPEED_NAMES[i], i == curSpeed);
             chip.setOnClickListener(v -> {
                 tm.setAnimSpeedMode(sIdx);
                 setResult(RESULT_OK);
                 renderAllSections();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i < 2) lp.rightMargin = dp(6);
-            speedRow.addView(chip, lp);
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = spW;
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            speedGrid.addView(chip, lp);
         }
-        animCard.addView(speedRow);
+        animCard.addView(speedGrid);
         content.addView(animCard);
 
-        // 2. Home Page Transition
-        addSectionTitle("HOME SCREEN PAGE TRANSITION");
-        LinearLayout pageCard = makeCard();
-        int curTrans = tm.getTransitionMode();
-        for (int i = 0; i < WorkspacePagerView.TRANSITION_NAMES.length; i++) {
-            final int mode = i;
-            TextView chip = makeChoiceChip((mode == curTrans ? "●  " : "○  ") + WorkspacePagerView.TRANSITION_NAMES[i], mode == curTrans);
-            chip.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            chip.setPadding(dp(14), dp(11), dp(14), dp(11));
-            chip.setOnClickListener(v -> {
-                tm.setTransitionMode(mode);
-                setResult(RESULT_OK);
-                renderAllSections();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(6);
-            pageCard.addView(chip, lp);
-        }
-        content.addView(pageCard);
+        // 3. Widgets Shortcut
+        addSectionTitle("HOME SCREEN WIDGETS");
+        LinearLayout wCard = makeCard();
+        TextView addWidgetBtn = makeChoiceChip("＋  Add Widget to Home Screen (System & Built-in)", true);
+        addWidgetBtn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        addWidgetBtn.setOnClickListener(v -> {
+            Intent data = new Intent();
+            data.putExtra(EXTRA_OPEN_WIDGETS, true);
+            setResult(RESULT_OK, data);
+            finishWithAnim();
+        });
+        wCard.addView(addWidgetBtn);
+        content.addView(wCard);
 
-        // 3. Themes & HD Wallpapers
-        addSectionTitle("THEMES & 3D WALLPAPERS (8)");
+        // 4. Real Home Screen Wallpaper & Themes
+        addSectionTitle("WALLPAPER & 3D THEMES");
         LinearLayout themeCard = makeCard();
+        int wpMode = tm.getWallpaperMode();
+
+        TextView pickPhoto = makeChoiceChip((wpMode == ThemeManager.WP_MODE_CUSTOM ? "●  " : "") + "🖼  Pick Custom Photo from Gallery",
+                wpMode == ThemeManager.WP_MODE_CUSTOM);
+        pickPhoto.setPadding(dp(12), dp(12), dp(12), dp(12));
+        pickPhoto.setOnClickListener(v -> pickGalleryWallpaper());
+        LinearLayout.LayoutParams ppLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ppLp.bottomMargin = dp(7);
+        themeCard.addView(pickPhoto, ppLp);
+
+        LinearLayout wpRow = new LinearLayout(this);
+        wpRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView sysWpBtn = makeChoiceChip((wpMode == ThemeManager.WP_MODE_SYSTEM ? "● " : "") + "Use System Wallpaper",
+                wpMode == ThemeManager.WP_MODE_SYSTEM);
+        sysWpBtn.setOnClickListener(v -> {
+            tm.setWallpaperMode(ThemeManager.WP_MODE_SYSTEM);
+            setResult(RESULT_OK);
+            Toast.makeText(this, "Showing phone's system/live wallpaper!", Toast.LENGTH_SHORT).show();
+            renderAllSections();
+        });
+        TextView applySysBtn = makeChoiceChip("Set Theme as System", false);
+        applySysBtn.setOnClickListener(v -> applyActiveThemeAsSystemWallpaper());
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        half.rightMargin = dp(6);
+        wpRow.addView(sysWpBtn, half);
+        wpRow.addView(applySysBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams wrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wrLp.bottomMargin = dp(10);
+        themeCard.addView(wpRow, wrLp);
+
         GridLayout tGrid = new GridLayout(this);
         tGrid.setColumnCount(2);
         int curTheme = tm.getThemeIndex();
@@ -224,6 +306,7 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < ThemeManager.THEMES.length; i++) {
             final int idx = i;
             ThemeManager.ThemeSpec spec = ThemeManager.THEMES[i];
+            boolean sel = (wpMode == ThemeManager.WP_MODE_THEME && idx == curTheme);
             LinearLayout tc = new LinearLayout(this);
             tc.setOrientation(LinearLayout.VERTICAL);
             tc.setPadding(dp(5), dp(5), dp(5), dp(7));
@@ -232,27 +315,27 @@ public class SettingsActivity extends Activity {
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(Color.parseColor("#66101B2E"));
             bg.setCornerRadius(dp(12));
-            bg.setStroke(idx == curTheme ? dp(2) : dp(1), idx == curTheme ? spec.accentColor : Color.parseColor("#33FFFFFF"));
+            bg.setStroke(sel ? dp(2) : dp(1), sel ? spec.accentColor : Color.parseColor("#33FFFFFF"));
             tc.setBackground(bg);
 
             ImageView img = new ImageView(this);
             img.setImageResource(spec.wallpaperRes);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            tc.addView(img, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(88)));
+            tc.addView(img, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(84)));
 
             TextView lbl = new TextView(this);
-            lbl.setText((idx == curTheme ? "● " : "") + spec.name);
-            lbl.setTextColor(idx == curTheme ? spec.accentColor : Color.WHITE);
+            lbl.setText((sel ? "● " : "") + spec.name);
+            lbl.setTextColor(sel ? spec.accentColor : Color.WHITE);
             lbl.setTextSize(11.5f);
             lbl.setGravity(Gravity.CENTER);
-            lbl.setTypeface(null, idx == curTheme ? Typeface.BOLD : Typeface.NORMAL);
+            lbl.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
             lbl.setPadding(0, dp(5), 0, 0);
             tc.addView(lbl);
 
             tc.setOnClickListener(v -> {
                 tm.setThemeIndex(idx);
                 setResult(RESULT_OK);
-                Toast.makeText(this, "Theme applied: " + spec.name, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Applied: " + spec.name, Toast.LENGTH_SHORT).show();
                 renderAllSections();
             });
 
@@ -264,8 +347,8 @@ public class SettingsActivity extends Activity {
         themeCard.addView(tGrid);
         content.addView(themeCard);
 
-        // 4. Icon Shape
-        addSectionTitle("ICON SHAPE & DISPLAY");
+        // 5. Icon Shape (Original Icon first!)
+        addSectionTitle("ICON SHAPE (OR ORIGINAL ICON)");
         LinearLayout iconCard = makeCard();
         int curShape = tm.getIconShape();
         for (int i = 0; i < ThemeManager.SHAPE_NAMES.length; i++) {
@@ -289,28 +372,21 @@ public class SettingsActivity extends Activity {
         });
         content.addView(iconCard);
 
-        // 5. Performance & Memory Engine
+        // 6. Performance & Memory Engine
         addSectionTitle("PERFORMANCE & MEMORY ENGINE");
         LinearLayout perfCard = makeCard();
 
         memoryText = new TextView(this);
         memoryText.setText(PerformanceEngine.get().getMemorySummary(this));
         memoryText.setTextColor(accent);
-        memoryText.setTextSize(12f);
+        memoryText.setTextSize(11.5f);
         memoryText.setTypeface(Typeface.MONOSPACE);
         memoryText.setPadding(dp(10), dp(10), dp(10), dp(10));
         memoryText.setBackground(makeOptionBg(false));
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        mLp.bottomMargin = dp(10);
+        mLp.bottomMargin = dp(8);
         perfCard.addView(memoryText, mLp);
-
-        TextView note = new TextView(this);
-        note.setText("Note: Android OS does not allow unrooted apps to turn storage into real 4GB Virtual RAM. Instead, this GPU Performance Engine eliminates lag directly using cached RGB_565 textures, zero software layers, and RenderThread animations.");
-        note.setTextColor(Color.parseColor("#9AB4CE"));
-        note.setTextSize(11f);
-        note.setPadding(dp(4), 0, dp(4), dp(10));
-        perfCard.addView(note);
 
         addSwitchRow(perfCard, "GPU Smooth Boost Mode", tm.isPerfBoostEnabled(), checked -> {
             tm.setPerfBoostEnabled(checked);
@@ -329,8 +405,8 @@ public class SettingsActivity extends Activity {
             setResult(RESULT_OK);
         });
 
-        TextView trimBtn = makeChoiceChip("⚡  Optimize & Clear Icon/Wallpaper Cache", true);
-        trimBtn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        TextView trimBtn = makeChoiceChip("⚡  Optimize & Clear Cache", true);
+        trimBtn.setPadding(dp(12), dp(11), dp(12), dp(11));
         trimBtn.setOnClickListener(v -> {
             PerformanceEngine.get().clearCaches();
             memoryText.setText(PerformanceEngine.get().getMemorySummary(this));
@@ -338,11 +414,11 @@ public class SettingsActivity extends Activity {
         });
         LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        trLp.topMargin = dp(8);
+        trLp.topMargin = dp(6);
         perfCard.addView(trimBtn, trLp);
         content.addView(perfCard);
 
-        // 6. System
+        // 7. System
         addSectionTitle("SYSTEM");
         LinearLayout sysCard = makeCard();
         TextView homeBtn = makeChoiceChip("Set Next Launcher 3D as Default Home", true);
@@ -362,19 +438,119 @@ public class SettingsActivity extends Activity {
             Intent data = new Intent();
             data.putExtra(EXTRA_RESET_LAYOUT, true);
             setResult(RESULT_OK, data);
-            Toast.makeText(this, "Workspace will reset when you return", Toast.LENGTH_SHORT).show();
-            finish();
+            finishWithAnim();
         });
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v3.0.0 Fluid Engine\nZero software layers • RenderThread transitions");
+        ver.setText("Next Launcher 3D  •  v4.0.0 True 3D Fluid\n7 Live 3D Transitions • AppWidgets • Custom Wallpaper");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);
         ver.setPadding(0, dp(12), 0, dp(2));
         sysCard.addView(ver);
         content.addView(sysCard);
+    }
+
+    private View makeDemoCard(String text, int color) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(12f);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setGravity(Gravity.CENTER);
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.argb(190, Color.red(color), Color.green(color), Color.blue(color)), Color.parseColor("#DD0B1526")});
+        gd.setCornerRadius(dp(14));
+        gd.setStroke(dp(1), color);
+        tv.setBackground(gd);
+        return tv;
+    }
+
+    private void playTransitionPreview(int mode) {
+        if (transDemoAnim != null) transDemoAnim.cancel();
+        if (demoCardA == null || demoCardB == null) return;
+
+        transDemoAnim = ValueAnimator.ofFloat(0f, 1f, 0f);
+        transDemoAnim.setDuration(1800L);
+        transDemoAnim.setRepeatCount(ValueAnimator.INFINITE);
+        transDemoAnim.setInterpolator(new AccelerateDecelerateInterpolator());
+        transDemoAnim.addUpdateListener(a -> {
+            float pos = (float) a.getAnimatedValue();
+            int w = dp(110);
+            int h = dp(74);
+            WorkspacePagerView.applyTransitionToView(demoCardA, -pos, w, h, mode);
+            WorkspacePagerView.applyTransitionToView(demoCardB, 1f - pos, w, h, mode);
+            demoCardA.setTranslationX(demoCardA.getTranslationX() - pos * dp(120));
+            demoCardB.setTranslationX(demoCardB.getTranslationX() + (1f - pos) * dp(120));
+        });
+        transDemoAnim.start();
+    }
+
+    private void pickGalleryWallpaper() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            startActivityForResult(intent, REQ_PICK_WALLPAPER);
+        } catch (Exception e) {
+            Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+            fallback.setType("image/*");
+            startActivityForResult(fallback, REQ_PICK_WALLPAPER);
+        }
+    }
+
+    private void applyActiveThemeAsSystemWallpaper() {
+        try {
+            WallpaperManager wm = WallpaperManager.getInstance(this);
+            wm.setResource(tm.getActiveTheme().wallpaperRes);
+            Toast.makeText(this, "Set as phone system wallpaper!", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not set system wallpaper", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_WALLPAPER && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                File outFile = new File(getFilesDir(), "custom_wallpaper.jpg");
+                try (FileOutputStream out = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while (in != null && (n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                    }
+                }
+                tm.setCustomWallpaperPath(outFile.getAbsolutePath());
+                PerformanceEngine.get().clearCaches();
+                setResult(RESULT_OK);
+                Toast.makeText(this, "Custom wallpaper applied!", Toast.LENGTH_SHORT).show();
+                renderAllSections();
+            } catch (Exception e) {
+                Toast.makeText(this, "Failed to load selected image", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void finishWithAnim() {
+        finish();
+        int[] close = tm.getCloseAnimRes();
+        overridePendingTransition(close[0], close[1]);
+    }
+
+    @Override
+    public void onBackPressed() {
+        finishWithAnim();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (transDemoAnim != null) transDemoAnim.cancel();
+        super.onDestroy();
     }
 
     private void addSectionTitle(String text) {
@@ -412,7 +588,7 @@ public class SettingsActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextColor(selected ? accent : Color.WHITE);
-        tv.setTextSize(12.5f);
+        tv.setTextSize(12.2f);
         tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(8), dp(9), dp(8), dp(9));
@@ -421,9 +597,7 @@ public class SettingsActivity extends Activity {
         return tv;
     }
 
-    private interface ToggleCallback {
-        void onToggle(boolean checked);
-    }
+    private interface ToggleCallback { void onToggle(boolean checked); }
 
     private void addSwitchRow(LinearLayout parent, String label, boolean initial, ToggleCallback cb) {
         LinearLayout row = new LinearLayout(this);
@@ -444,9 +618,7 @@ public class SettingsActivity extends Activity {
         parent.addView(row);
     }
 
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     private int getStatusBarHeight() {
         int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");

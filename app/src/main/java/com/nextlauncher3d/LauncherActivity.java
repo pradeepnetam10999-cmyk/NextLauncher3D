@@ -2,6 +2,10 @@ package com.nextlauncher3d;
 
 import android.app.Activity;
 import android.app.ActivityOptions;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ComponentName;
@@ -25,7 +29,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
@@ -39,39 +42,50 @@ import com.nextlauncher3d.model.LauncherItem;
 import com.nextlauncher3d.theme.ThemeManager;
 import com.nextlauncher3d.ui.AppDrawerView;
 import com.nextlauncher3d.ui.AppLaunchOverlayView;
+import com.nextlauncher3d.ui.BuiltInWidgets;
 import com.nextlauncher3d.ui.ClockWidgetView;
 import com.nextlauncher3d.ui.FolderOverlayView;
+import com.nextlauncher3d.ui.HomeLongPressSheet;
 import com.nextlauncher3d.ui.IconView;
 import com.nextlauncher3d.ui.LiveSceneView;
 import com.nextlauncher3d.ui.MorphDockView;
 import com.nextlauncher3d.ui.PageIndicatorView;
 import com.nextlauncher3d.ui.WallpaperBackdropView;
+import com.nextlauncher3d.ui.WidgetPickerOverlayView;
 import com.nextlauncher3d.ui.WorkspacePagerView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
- * Next Launcher 3D v3.0 ("Fluid Engine"):
- * - Clean, zero-clutter Home Screen with ONE dedicated Settings button inside Morph Dock -> SettingsActivity
- * - Zero software layers & zero SurfaceView punch-through: 100% GPU hardware-accelerated RenderThread UI
- * - Complete user-selectable App Opening & Closing animations (expands from icon & collapses back on resume!)
- * - Silky Parallax Card, 3D Cube, Carousel, Cylinder, Depth Flip, and Flat page transitions
- * - Reliable single-source touch handling: every single button & icon responds instantaneously
+ * Next Launcher 3D v4.0 ("True 3D Fluid"):
+ * - True perspective 3D Page Transitions (7 modes, fixed cameraDistance!)
+ * - Real Android AppWidgetHost + Built-in Widgets (RAM Monitor, Quick Controls)
+ * - Custom Gallery Wallpaper & System/Live Wallpaper + 8 HD 3D Themes
+ * - Crisp Original Icons (default) + 4 optional 3D shapes
+ * - Lush 1.0s exact-origin App Opening & Closing animations + origin animations on Folders & Drawer
+ * - Dedicated SettingsActivity (single clean button inside Liquid Morph Dock!)
  */
 public class LauncherActivity extends Activity implements SensorEventListener {
     private static final int REQ_SETTINGS = 3001;
+    private static final int REQ_BIND_WIDGET = 3002;
+    private static final int REQ_CONFIG_WIDGET = 3003;
+    private static final int APPWIDGET_HOST_ID = 1024;
+
     private static final int COLS = 4;
     private static final int PAGE0_APP_SLOTS = 8;
-    private static final int PAGE_N_APP_SLOTS = 16;
+    private static final int PAGE_N_APP_SLOTS = 12;
 
     private ThemeManager tm;
     private SoundFXManager sfx;
     private AppRepository repo;
     private SensorManager sensorManager;
     private Sensor accelSensor;
+    private AppWidgetManager appWidgetManager;
+    private AppWidgetHost appWidgetHost;
 
     private WallpaperBackdropView wallpaperView;
     private LiveSceneView liveSceneView;
@@ -83,11 +97,14 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private TextView editDoneBtn;
     private FolderOverlayView folderOverlay;
     private AppDrawerView appDrawer;
+    private WidgetPickerOverlayView widgetPicker;
+    private HomeLongPressSheet longPressSheet;
     private AppLaunchOverlayView launchOverlay;
 
     private final List<LauncherItem> allApps = new ArrayList<>();
     private final List<List<LauncherItem>> pages = new ArrayList<>();
     private final List<IconView> activeWorkspaceIcons = new ArrayList<>();
+    private final List<WidgetEntry> widgetEntries = new ArrayList<>();
 
     private boolean isEditMode = false;
     private boolean isLaunchingApp = false;
@@ -99,6 +116,15 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private int draggedFromPage = -1;
     private int draggedFromSlot = -1;
     private float smoothTiltX = 0f, smoothTiltY = 0f;
+
+    private static final class WidgetEntry {
+        final String type; // "builtin_ram", "builtin_quick", or "system"
+        final int appWidgetId;
+        WidgetEntry(String type, int appWidgetId) {
+            this.type = type;
+            this.appWidgetId = appWidgetId;
+        }
+    }
 
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override
@@ -122,36 +148,33 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         tm = new ThemeManager(this);
         sfx = new SoundFXManager(this, tm);
         repo = new AppRepository(this);
+        appWidgetManager = AppWidgetManager.getInstance(this);
+        appWidgetHost = new AppWidgetHost(this, APPWIDGET_HOST_ID);
+        loadSavedWidgets();
+
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
-        if (sensorManager != null) {
-            accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-        }
+        if (sensorManager != null) accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#040914"));
+        root.setBackgroundColor(Color.TRANSPARENT);
         root.setClipChildren(false);
 
-        // Layer 1: RGB_565 cached HD wallpaper
         wallpaperView = new WallpaperBackdropView(this);
         root.addView(wallpaperView, matchParent());
 
-        // Layer 2: Pure GPU hardware-accelerated ambient orbital rings & stars (NO SurfaceView conflict!)
         liveSceneView = new LiveSceneView(this);
         root.addView(liveSceneView, matchParent());
 
-        // Layer 3: Main clean workspace chrome
         LinearLayout chrome = new LinearLayout(this);
         chrome.setOrientation(LinearLayout.VERTICAL);
         chrome.setClipChildren(false);
         chrome.setPadding(0, getStatusBarHeight() + dp(4), 0, getNavBarHeight() + dp(8));
 
-        // Clean top bar (only visible in Edit Mode or Drag!)
         FrameLayout topBar = new FrameLayout(this);
         topBar.setPadding(dp(16), dp(2), dp(16), dp(2));
 
         editDoneBtn = new TextView(this);
         editDoneBtn.setText("✓  DONE EDITING");
-        editDoneBtn.setTextColor(Color.WHITE);
         editDoneBtn.setTextSize(12f);
         editDoneBtn.setTypeface(null, Typeface.BOLD);
         editDoneBtn.setPadding(dp(16), dp(7), dp(16), dp(7));
@@ -177,34 +200,28 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(42), Gravity.CENTER));
 
         chrome.addView(topBar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
-        // Workspace Pager (smooth 60-120Hz)
         pager = new WorkspacePagerView(this);
         pager.setTransitionMode(tm.getTransitionMode());
         pager.setOnPageScrollListener(new WorkspacePagerView.OnPageScrollListener() {
-            @Override
-            public void onPageScrolled(float pageOffset) {
+            @Override public void onPageScrolled(float pageOffset) {
                 indicator.setPosition(pageOffset);
                 float centered = pageOffset - Math.max(0, (pages.size() - 1) * 0.5f);
                 wallpaperView.setPageParallax(centered);
                 liveSceneView.setPageParallax(centered);
             }
-
-            @Override
-            public void onPageSettled(int pageIndex) {
+            @Override public void onPageSettled(int pageIndex) {
                 sfx.playSwipe();
             }
         });
         chrome.addView(pager, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Clean GPU Pill Page Indicator
         indicator = new PageIndicatorView(this);
         chrome.addView(indicator, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(22)));
 
-        // Floating Liquid Morph Dock (inspired by reference GIF #4) — ONE clean Settings button!
         morphDock = new MorphDockView(this);
         morphDock.setListener(new MorphDockView.Listener() {
             @Override public void onHome() {
@@ -220,18 +237,15 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             @Override public void onApps() {
                 sfx.playDrawer();
                 if (appDrawer.isOpen()) appDrawer.close();
-                else appDrawer.open(false);
+                else appDrawer.open(false, rectOf(morphDock.getTabView(2)));
             }
             @Override public void onSearch() {
                 sfx.playDrawer();
-                appDrawer.open(true);
+                appDrawer.open(true, rectOf(morphDock.getTabView(3)));
             }
             @Override public void onSettings() {
                 sfx.playTap();
-                Intent i = new Intent(LauncherActivity.this, SettingsActivity.class);
-                startActivityForResult(i, REQ_SETTINGS);
-                int[] enter = tm.getOpenAnimRes();
-                overridePendingTransition(enter[0], enter[1]);
+                openSettings();
             }
         });
         LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(
@@ -242,7 +256,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         root.addView(chrome, matchParent());
 
-        // Layer 4: Smooth GPU Folder Overlay
+        // Overlays (ALL fluid origin/spring animated!)
         folderOverlay = new FolderOverlayView(this);
         folderOverlay.setFolderListener(new FolderOverlayView.FolderListener() {
             @Override public void onAppClick(LauncherItem item, IconView view) {
@@ -264,7 +278,6 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         });
         root.addView(folderOverlay, matchParent());
 
-        // Layer 5: Smooth GPU App Drawer
         appDrawer = new AppDrawerView(this);
         appDrawer.setDrawerListener(new AppDrawerView.DrawerListener() {
             @Override public void onAppClicked(LauncherItem item, IconView sourceView) {
@@ -284,7 +297,29 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         });
         root.addView(appDrawer, matchParent());
 
-        // Layer 6: Complete App Opening & Closing Morph Overlay (RenderThread!)
+        longPressSheet = new HomeLongPressSheet(this);
+        longPressSheet.setListener(new HomeLongPressSheet.Listener() {
+            @Override public void onAddWidget() { widgetPicker.open(); }
+            @Override public void onWallpaper() { openSettings(); }
+            @Override public void onSettings() { openSettings(); }
+        });
+        root.addView(longPressSheet, matchParent());
+
+        widgetPicker = new WidgetPickerOverlayView(this);
+        widgetPicker.setListener(new WidgetPickerOverlayView.Listener() {
+            @Override public void onBuiltInSelected(String type) {
+                widgetEntries.add(new WidgetEntry(type, -1));
+                saveWidgets();
+                rebuildWorkspaceUI();
+                pager.snapToPage(0);
+                Toast.makeText(LauncherActivity.this, "Widget added! Long-press to remove.", Toast.LENGTH_SHORT).show();
+            }
+            @Override public void onSystemWidgetSelected(AppWidgetProviderInfo info) {
+                bindOrConfigureWidget(info);
+            }
+        });
+        root.addView(widgetPicker, matchParent());
+
         launchOverlay = new AppLaunchOverlayView(this);
         root.addView(launchOverlay, matchParent());
 
@@ -293,12 +328,58 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         loadAppsAndBuildWorkspace(false);
     }
 
+    private void openSettings() {
+        Intent i = new Intent(this, SettingsActivity.class);
+        startActivityForResult(i, REQ_SETTINGS);
+        int[] enter = tm.getOpenAnimRes();
+        overridePendingTransition(enter[0], enter[1]);
+    }
+
+    private Rect rectOf(View v) {
+        Rect r = new Rect();
+        if (v != null) v.getGlobalVisibleRect(r);
+        return r;
+    }
+
+    private void bindOrConfigureWidget(AppWidgetProviderInfo info) {
+        try {
+            int widgetId = appWidgetHost.allocateAppWidgetId();
+            boolean allowed = appWidgetManager.bindAppWidgetIdIfAllowed(widgetId, info.provider);
+            if (!allowed) {
+                Intent bindIntent = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+                bindIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+                bindIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider);
+                startActivityForResult(bindIntent, REQ_BIND_WIDGET);
+                return;
+            }
+            finishAddingWidget(widgetId, info);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not add widget", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void finishAddingWidget(int widgetId, AppWidgetProviderInfo info) {
+        if (info != null && info.configure != null) {
+            try {
+                Intent cfg = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                cfg.setComponent(info.configure);
+                cfg.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+                startActivityForResult(cfg, REQ_CONFIG_WIDGET);
+                return;
+            } catch (Exception ignored) {}
+        }
+        widgetEntries.add(new WidgetEntry("system", widgetId));
+        saveWidgets();
+        rebuildWorkspaceUI();
+        Toast.makeText(this, "Widget added! Long-press to remove.", Toast.LENGTH_SHORT).show();
+    }
+
     private void applyThemeAndPerfSettings() {
         ThemeManager.ThemeSpec spec = tm.getActiveTheme();
         int accent = spec.accentColor;
         int sec = spec.secondaryColor;
 
-        wallpaperView.setWallpaperRes(spec.wallpaperRes);
+        wallpaperView.applyThemeManager(tm);
         liveSceneView.applyTheme(accent, sec);
         liveSceneView.setLiveFxEnabled(tm.isLiveFxEnabled());
         indicator.setAccentColor(accent);
@@ -306,6 +387,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         pager.setTransitionMode(tm.getTransitionMode());
         folderOverlay.applyTheme(accent, sec, tm.getIconShape());
         appDrawer.applyTheme(accent, sec, tm.getIconShape());
+        widgetPicker.applyTheme(accent);
+        longPressSheet.applyTheme(accent);
 
         GradientDrawable doneBg = new GradientDrawable();
         doneBg.setColor(Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent)));
@@ -318,6 +401,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private void configureEdgeToEdgeWindow() {
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             window.setStatusBarColor(Color.TRANSPARENT);
             window.setNavigationBarColor(Color.TRANSPARENT);
@@ -351,6 +435,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             repo.saveWorkspaceLayout(pages);
         }
 
+        // Guarantee at least 2 swipeable pages so 3D page transitions ALWAYS work!
+        if (pages.size() < 2) {
+            pages.add(new ArrayList<>());
+        }
+
         appDrawer.setApps(allApps);
         rebuildWorkspaceUI();
     }
@@ -371,6 +460,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             LinearLayout pageRoot = new LinearLayout(this);
             pageRoot.setOrientation(LinearLayout.VERTICAL);
             pageRoot.setClipChildren(false);
+            pageRoot.setClipToPadding(false);
             pageRoot.setPadding(dp(12), dp(2), dp(12), dp(4));
 
             if (p == 0) {
@@ -383,10 +473,29 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                     liveSceneView.triggerPulse(v.getWidth() * 0.5f, v.getHeight() * 0.5f + dp(40));
                     playElasticWave();
                 });
+                clockWidget.setOnLongClickListener(v -> { longPressSheet.open(); return true; });
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, dp(194));
-                cLp.bottomMargin = dp(10);
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(164));
+                cLp.bottomMargin = dp(8);
                 pageRoot.addView(clockWidget, cLp);
+
+                // Render added widgets (built-in or real Android AppWidgetHostView!)
+                for (int wi = 0; wi < widgetEntries.size(); wi++) {
+                    final WidgetEntry entry = widgetEntries.get(wi);
+                    View wView = createWidgetView(entry, accent);
+                    if (wView != null) {
+                        final int wIdx = wi;
+                        wView.setOnLongClickListener(v -> {
+                            removeWidgetAt(wIdx);
+                            return true;
+                        });
+                        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                entry.type.equals("system") ? dp(110) : LinearLayout.LayoutParams.WRAP_CONTENT);
+                        wLp.bottomMargin = dp(8);
+                        pageRoot.addView(wView, wLp);
+                    }
+                }
             }
 
             GridLayout grid = new GridLayout(this);
@@ -411,7 +520,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
                 GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
                 lp.width = cellW;
-                lp.height = dp(showLabels ? 100 : 82);
+                lp.height = dp(showLabels ? 96 : 78);
                 lp.bottomMargin = dp(6);
                 grid.addView(iv, lp);
                 activeWorkspaceIcons.add(iv);
@@ -419,7 +528,24 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 if (isEditMode) iv.startAnimation(ShakeAnim.createEditModeWobble(2.8f, s + p));
             }
 
+            if (p == 1 && pageItems.isEmpty()) {
+                TextView emptyHint = new TextView(this);
+                emptyHint.setText("Swipe left/right to enjoy 3D transitions!\n\nLong-press anywhere to add Widgets,\nchange Wallpaper, or open Settings.");
+                emptyHint.setTextColor(Color.parseColor("#B8D4F0"));
+                emptyHint.setTextSize(13f);
+                emptyHint.setGravity(Gravity.CENTER);
+                emptyHint.setPadding(dp(24), dp(80), dp(24), dp(40));
+                pageRoot.addView(emptyHint, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+
             pageRoot.setOnClickListener(v -> { if (isEditMode) setEditMode(false); });
+            pageRoot.setOnLongClickListener(v -> {
+                sfx.playTap();
+                longPressSheet.open();
+                return true;
+            });
+
             pageRoot.addView(grid, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             pager.addView(pageRoot);
@@ -430,35 +556,87 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         pager.jumpToPage(savedPage);
     }
 
+    private View createWidgetView(WidgetEntry entry, int accent) {
+        if (WidgetPickerOverlayView.BUILTIN_RAM.equals(entry.type)) {
+            return BuiltInWidgets.createRamWidget(this, accent);
+        }
+        if (WidgetPickerOverlayView.BUILTIN_QUICK.equals(entry.type)) {
+            return BuiltInWidgets.createQuickControlsWidget(this, accent,
+                    () -> appDrawer.open(true, rectOf(morphDock.getTabView(3))),
+                    this::openSettings);
+        }
+        if ("system".equals(entry.type) && entry.appWidgetId >= 0) {
+            try {
+                AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(entry.appWidgetId);
+                if (info == null) return null;
+                AppWidgetHostView hostView = appWidgetHost.createView(this, entry.appWidgetId, info);
+                hostView.setAppWidget(entry.appWidgetId, info);
+                return hostView;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private void removeWidgetAt(int idx) {
+        if (idx < 0 || idx >= widgetEntries.size()) return;
+        WidgetEntry removed = widgetEntries.remove(idx);
+        if ("system".equals(removed.type) && removed.appWidgetId >= 0) {
+            try { appWidgetHost.deleteAppWidgetId(removed.appWidgetId); } catch (Exception ignored) {}
+        }
+        saveWidgets();
+        rebuildWorkspaceUI();
+        Toast.makeText(this, "Widget removed", Toast.LENGTH_SHORT).show();
+    }
+
+    private void saveWidgets() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (WidgetEntry e : widgetEntries) {
+                JSONObject o = new JSONObject();
+                o.put("type", e.type);
+                o.put("id", e.appWidgetId);
+                arr.put(o);
+            }
+            tm.setSavedWidgetsJson(arr.toString());
+        } catch (Exception ignored) {}
+    }
+
+    private void loadSavedWidgets() {
+        widgetEntries.clear();
+        String raw = tm.getSavedWidgetsJson();
+        if (raw == null || raw.isEmpty()) return;
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                widgetEntries.add(new WidgetEntry(o.optString("type"), o.optInt("id", -1)));
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void onWorkspaceIconClick(LauncherItem item, IconView iv) {
         if (isLaunchingApp) return;
-        if (isEditMode) {
-            iv.playElasticPop(0);
-            return;
-        }
-        int[] loc = new int[2];
-        iv.getLocationOnScreen(loc);
-        liveSceneView.triggerPulse(loc[0] + iv.getWidth() * 0.5f, loc[1] + iv.getHeight() * 0.5f);
+        if (isEditMode) { iv.playElasticPop(0); return; }
+
+        Rect r = rectOf(iv);
+        liveSceneView.triggerPulse(r.exactCenterX(), r.exactCenterY());
 
         if (item.isFolder()) {
             sfx.playDrawer();
-            folderOverlay.open(item);
+            folderOverlay.open(item, r);
         } else {
             launchAppWithAnimation(item, iv);
         }
     }
 
-    /** Complete App Opening Animation -> real Android custom transition -> reverse on resume! */
     private void launchAppWithAnimation(LauncherItem item, View sourceView) {
         if (isLaunchingApp) return;
         isLaunchingApp = true;
         sfx.playTap();
 
-        Rect srcRect = new Rect();
-        if (sourceView != null) {
-            sourceView.getGlobalVisibleRect(srcRect);
-        }
-
+        Rect srcRect = rectOf(sourceView);
         final Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
         intent.setComponent(new ComponentName(item.packageName, item.activityName));
@@ -512,24 +690,20 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         switch (event.getAction()) {
             case DragEvent.ACTION_DRAG_STARTED: return true;
             case DragEvent.ACTION_DRAG_ENTERED:
-                if (targetItem != draggedItem) {
-                    targetView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120L).start();
-                }
+                if (targetItem != draggedItem) targetView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120L).start();
                 return true;
             case DragEvent.ACTION_DRAG_EXITED:
                 targetView.animate().scaleX(1f).scaleY(1f).setDuration(120L).start();
                 return true;
             case DragEvent.ACTION_DROP:
-                targetView.setScaleX(1f);
-                targetView.setScaleY(1f);
+                targetView.setScaleX(1f); targetView.setScaleY(1f);
                 if (draggedItem != null && draggedItem != targetItem && draggedFromPage == targetPage && draggedFromSlot >= 0) {
                     List<LauncherItem> list = pages.get(targetPage);
                     if (draggedFromSlot < list.size() && targetSlot < list.size()) {
                         sfx.playDrop();
                         if (!targetItem.isFolder() && !draggedItem.isFolder()) {
                             List<LauncherItem> kids = new ArrayList<>();
-                            kids.add(targetItem);
-                            kids.add(draggedItem);
+                            kids.add(targetItem); kids.add(draggedItem);
                             list.set(targetSlot, LauncherItem.createFolder(
                                     "folder_" + System.currentTimeMillis(), "Folder", targetPage, targetSlot, kids));
                             list.remove(draggedFromSlot);
@@ -552,10 +726,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 editDoneBtn.setVisibility(isEditMode ? View.VISIBLE : View.GONE);
                 pager.setDragLocked(false);
                 if (draggedView == targetView) {
-                    draggedView = null;
-                    draggedItem = null;
-                    draggedFromPage = -1;
-                    draggedFromSlot = -1;
+                    draggedView = null; draggedItem = null;
+                    draggedFromPage = -1; draggedFromSlot = -1;
                 }
                 return true;
         }
@@ -572,8 +744,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 dropZone.animate().scaleX(1f).scaleY(1f).setDuration(100L).start();
                 return true;
             case DragEvent.ACTION_DROP:
-                dropZone.setScaleX(1f);
-                dropZone.setScaleY(1f);
+                dropZone.setScaleX(1f); dropZone.setScaleY(1f);
                 if (draggedItem != null && draggedView != null) {
                     deleteItem(draggedItem, draggedView);
                     return true;
@@ -650,10 +821,31 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             morphDock.selectTab(0, true);
             if (data != null && data.getBooleanExtra(SettingsActivity.EXTRA_RESET_LAYOUT, false)) {
                 repo.clearSavedLayout();
+                widgetEntries.clear();
+                saveWidgets();
                 loadAppsAndBuildWorkspace(true);
             } else {
                 applyThemeAndPerfSettings();
                 rebuildWorkspaceUI();
+            }
+            if (data != null && data.getBooleanExtra(SettingsActivity.EXTRA_OPEN_WIDGETS, false)) {
+                pager.postDelayed(() -> widgetPicker.open(), 220L);
+            }
+        } else if (requestCode == REQ_BIND_WIDGET && data != null) {
+            int wid = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+            if (resultCode == RESULT_OK && wid >= 0) {
+                finishAddingWidget(wid, appWidgetManager.getAppWidgetInfo(wid));
+            } else if (wid >= 0) {
+                appWidgetHost.deleteAppWidgetId(wid);
+            }
+        } else if (requestCode == REQ_CONFIG_WIDGET && data != null) {
+            int wid = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+            if (resultCode == RESULT_OK && wid >= 0) {
+                widgetEntries.add(new WidgetEntry("system", wid));
+                saveWidgets();
+                rebuildWorkspaceUI();
+            } else if (wid >= 0) {
+                appWidgetHost.deleteAppWidgetId(wid);
             }
         }
     }
@@ -663,13 +855,24 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         if (!tm.isTiltParallax() || event.sensor.getType() != Sensor.TYPE_ACCELEROMETER) return;
         float tx = Math.max(-1f, Math.min(1f, -event.values[0] / 7.5f));
         float ty = Math.max(-1f, Math.min(1f, (event.values[1] - 4.5f) / 7.5f));
-        // Heavy low-pass filter so background never jitters
         smoothTiltX += (tx - smoothTiltX) * 0.08f;
         smoothTiltY += (ty - smoothTiltY) * 0.08f;
         wallpaperView.setTilt(smoothTiltX, smoothTiltY);
     }
 
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try { appWidgetHost.startListening(); } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onStop() {
+        try { appWidgetHost.stopListening(); } catch (Exception ignored) {}
+        super.onStop();
+    }
 
     @Override
     protected void onResume() {
@@ -682,7 +885,6 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         if (sensorManager != null && accelSensor != null && tm.isTiltParallax()) {
             sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
         }
-        // Complete smooth closing animation back down to the exact icon!
         if (launchOverlay != null && launchOverlay.hasPendingClose()) {
             int[] close = tm.getCloseAnimRes();
             overridePendingTransition(close[0], close[1]);
@@ -707,7 +909,9 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     @Override
     public void onBackPressed() {
-        if (folderOverlay.isOpen()) folderOverlay.close();
+        if (widgetPicker.isOpen()) widgetPicker.close();
+        else if (longPressSheet.isOpen()) longPressSheet.close();
+        else if (folderOverlay.isOpen()) folderOverlay.close();
         else if (appDrawer.isOpen()) appDrawer.close();
         else if (isEditMode) setEditMode(false);
         else pager.snapToPage(0);
@@ -718,9 +922,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
     }
 
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     private int getStatusBarHeight() {
         int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");

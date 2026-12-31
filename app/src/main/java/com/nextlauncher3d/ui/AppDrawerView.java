@@ -2,12 +2,13 @@ package com.nextlauncher3d.ui;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.animation.AccelerateInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -24,10 +25,8 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Ultra-smooth GPU-accelerated App Drawer using RenderThread {@link android.view.ViewPropertyAnimator}:
- * - Category filters: All • User • System • A→Z / Z→A
- * - Instant search + app count
- * - Passes exact tapped IconView for complete app open/close transition!
+ * Fluid origin-blooming App Drawer: blooms smoothly straight up from the Morph Dock
+ * Orb/Search button and collapses cleanly back into that exact position!
  */
 public class AppDrawerView extends FrameLayout {
     public interface DrawerListener {
@@ -47,6 +46,7 @@ public class AppDrawerView extends FrameLayout {
     private final TextView[] filterChips = new TextView[4];
     private final GridLayout grid;
     private final List<LauncherItem> allApps = new ArrayList<>();
+    private final Rect originRect = new Rect();
     private DrawerListener listener;
 
     private int filterMode = FILTER_ALL;
@@ -198,15 +198,8 @@ public class AppDrawerView extends FrameLayout {
         }
     }
 
-    public void setDrawerListener(DrawerListener listener) {
-        this.listener = listener;
-    }
-
-    public void setApps(List<LauncherItem> apps) {
-        allApps.clear();
-        allApps.addAll(apps);
-        populated = false;
-    }
+    public void setDrawerListener(DrawerListener listener) { this.listener = listener; }
+    public void setApps(List<LauncherItem> apps) { allApps.clear(); allApps.addAll(apps); populated = false; }
 
     private void populateGrid(String query) {
         grid.removeAllViews();
@@ -244,43 +237,57 @@ public class AppDrawerView extends FrameLayout {
         populated = true;
     }
 
-    public void open(boolean focusSearch) {
+    public void open(boolean focusSearch, Rect srcRect) {
         if (!populated) populateGrid("");
         else if (searchBox.getText() != null && searchBox.getText().length() > 0) searchBox.setText("");
 
+        if (srcRect != null && !srcRect.isEmpty()) originRect.set(srcRect);
+        else originRect.setEmpty();
+
+        float px = getWidth() > 0 ? (originRect.isEmpty() ? getWidth() * 0.5f : originRect.exactCenterX()) : 0f;
+        float py = getHeight() > 0 ? (originRect.isEmpty() ? getHeight() * 0.9f : originRect.exactCenterY()) : 0f;
+
+        container.setPivotX(px);
+        container.setPivotY(py);
         animate().cancel();
         container.animate().cancel();
         setVisibility(VISIBLE);
         setAlpha(0f);
-        container.setTranslationY(dp(64));
-        container.setScaleX(0.95f);
-        container.setScaleY(0.95f);
+        container.setScaleX(0.32f);
+        container.setScaleY(0.32f);
+        container.setAlpha(0.25f);
 
-        animate().alpha(1f).setDuration(220L).start();
-        container.animate().translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(280L).setInterpolator(new DecelerateInterpolator(2.0f)).start();
+        animate().alpha(1f).setDuration(300L).start();
+        container.animate()
+                .scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(420L)
+                .setInterpolator(new DecelerateInterpolator(2.2f))
+                .start();
 
         if (focusSearch) searchBox.requestFocus();
     }
 
     public void close() {
         if (getVisibility() != VISIBLE) return;
+        float px = getWidth() > 0 ? (originRect.isEmpty() ? getWidth() * 0.5f : originRect.exactCenterX()) : 0f;
+        float py = getHeight() > 0 ? (originRect.isEmpty() ? getHeight() * 0.9f : originRect.exactCenterY()) : 0f;
+
+        container.setPivotX(px);
+        container.setPivotY(py);
         animate().cancel();
         container.animate().cancel();
-        animate().alpha(0f).setDuration(190L).start();
-        container.animate().translationY(dp(56)).scaleX(0.96f).scaleY(0.96f)
-                .setDuration(190L).setInterpolator(new AccelerateInterpolator(1.3f))
+        animate().alpha(0f).setDuration(260L).start();
+        container.animate()
+                .scaleX(0.30f).scaleY(0.30f).alpha(0f)
+                .setDuration(320L)
+                .setInterpolator(new AccelerateDecelerateInterpolator())
                 .withEndAction(() -> {
                     setVisibility(GONE);
                     if (listener != null) listener.onClosed();
                 }).start();
     }
 
-    public boolean isOpen() {
-        return getVisibility() == VISIBLE;
-    }
+    public boolean isOpen() { return getVisibility() == VISIBLE; }
 
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }
