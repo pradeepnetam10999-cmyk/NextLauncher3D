@@ -37,8 +37,19 @@ public class ThemeManager {
     private static final String KEY_DOCK_RADIUS_DP = "dock_radius_dp";
     private static final String KEY_DOCK_SLOT_PREFIX = "dock_slot_app_";
     private static final String KEY_WIN_SHADE = "windows_shade_enabled";
-    private static final String KEY_GLOBAL_SHADE = "global_shade_service_enabled";
+    private static final String KEY_GLOBAL_SHADE = "global_shade_service_v10";
     private static final String KEY_HIDE_SYS_STATUS = "hide_system_status_bar_v7";
+    private static final String KEY_DISCOVER_PAGE = "discover_page_enabled";
+    private static final String KEY_SHADE_ZONE = "shade_trigger_zone";
+    private static final String KEY_SHADE_HEIGHT_DP = "shade_trigger_height_dp";
+    private static final String KEY_SHADE_EDGE_LINE = "shade_show_edge_line";
+    private static final String KEY_SHADE_BOOT = "shade_auto_start_boot";
+
+    public static final int SHADE_ZONE_FULL = 0;
+    public static final int SHADE_ZONE_CENTER = 1;
+    public static final int SHADE_ZONE_LEFT = 2;
+    public static final int SHADE_ZONE_RIGHT = 3;
+    public static final String[] SHADE_ZONE_NAMES = {"Full Width", "Center", "Left Half", "Right Half"};
 
     public static final int DOCK_STYLE_CLEAN = 0;      // Pure simple icons — NO box, NO border, NO glass!
     public static final int DOCK_STYLE_IOS_GLASS = 1;  // Frosted iOS Glass 3D Dock with lifting lens orb!
@@ -220,11 +231,26 @@ public class ThemeManager {
     public boolean isWindowsShadeEnabled() { return prefs.getBoolean(KEY_WIN_SHADE, true); }
     public void setWindowsShadeEnabled(boolean on) { prefs.edit().putBoolean(KEY_WIN_SHADE, on).apply(); }
 
-    public boolean isGlobalShadeEnabled() { return prefs.getBoolean(KEY_GLOBAL_SHADE, false); }
+    public boolean isGlobalShadeEnabled() { return prefs.getBoolean(KEY_GLOBAL_SHADE, true); }
     public void setGlobalShadeEnabled(boolean on) { prefs.edit().putBoolean(KEY_GLOBAL_SHADE, on).apply(); }
 
     public boolean isHideSystemStatusBar() { return prefs.getBoolean(KEY_HIDE_SYS_STATUS, false); }
     public void setHideSystemStatusBar(boolean on) { prefs.edit().putBoolean(KEY_HIDE_SYS_STATUS, on).apply(); }
+
+    public boolean isDiscoverPageEnabled() { return prefs.getBoolean(KEY_DISCOVER_PAGE, true); }
+    public void setDiscoverPageEnabled(boolean on) { prefs.edit().putBoolean(KEY_DISCOVER_PAGE, on).apply(); }
+
+    public int getShadeTriggerZone() { return prefs.getInt(KEY_SHADE_ZONE, SHADE_ZONE_FULL); }
+    public void setShadeTriggerZone(int zone) { prefs.edit().putInt(KEY_SHADE_ZONE, Math.max(0, Math.min(3, zone))).apply(); }
+
+    public int getShadeTriggerHeightDp() { return prefs.getInt(KEY_SHADE_HEIGHT_DP, 18); }
+    public void setShadeTriggerHeightDp(int dpVal) { prefs.edit().putInt(KEY_SHADE_HEIGHT_DP, Math.max(10, Math.min(32, dpVal))).apply(); }
+
+    public boolean isShadeEdgeLineVisible() { return prefs.getBoolean(KEY_SHADE_EDGE_LINE, false); }
+    public void setShadeEdgeLineVisible(boolean on) { prefs.edit().putBoolean(KEY_SHADE_EDGE_LINE, on).apply(); }
+
+    public boolean isShadeAutoStartBoot() { return prefs.getBoolean(KEY_SHADE_BOOT, true); }
+    public void setShadeAutoStartBoot(boolean on) { prefs.edit().putBoolean(KEY_SHADE_BOOT, on).apply(); }
 
     public int[] getOpenAnimRes() {
         switch (getAppAnimStyle()) {

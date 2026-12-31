@@ -13,19 +13,26 @@ import android.view.View;
 public class PageIndicatorView extends View {
     private int pageCount = 1;
     private int defaultPage = 0;
+    private boolean hasDiscoverPage = false;
     private float position = 0f;
     private final Paint inactivePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint defaultRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint activePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint gPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF pill = new RectF();
 
     public PageIndicatorView(Context context) {
         super(context);
+        float d = context.getResources().getDisplayMetrics().density;
         inactivePaint.setColor(Color.parseColor("#66FFFFFF"));
         activePaint.setColor(Color.parseColor("#00E5FF"));
         defaultRingPaint.setStyle(Paint.Style.STROKE);
-        defaultRingPaint.setStrokeWidth(1.5f * context.getResources().getDisplayMetrics().density);
+        defaultRingPaint.setStrokeWidth(1.5f * d);
         defaultRingPaint.setColor(Color.parseColor("#CCFFFFFF"));
+        gPaint.setColor(Color.parseColor("#CCFFFFFF"));
+        gPaint.setTextSize(9.5f * d);
+        gPaint.setTextAlign(Paint.Align.CENTER);
+        gPaint.setFakeBoldText(true);
     }
 
     public void setAccentColor(int color) {
@@ -35,6 +42,11 @@ public class PageIndicatorView extends View {
 
     public void setPageCount(int count) {
         this.pageCount = Math.max(1, count);
+        invalidate();
+    }
+
+    public void setHasDiscoverPage(boolean has) {
+        this.hasDiscoverPage = has;
         invalidate();
     }
 
@@ -60,6 +72,10 @@ public class PageIndicatorView extends View {
 
         for (int i = 0; i < pageCount; i++) {
             float cx = startX + i * spacing;
+            if (hasDiscoverPage && i == 0) {
+                canvas.drawText("G", cx, cy + 3.4f * d, gPaint);
+                continue;
+            }
             if (i == defaultPage) {
                 canvas.drawCircle(cx, cy, 5.2f * d, defaultRingPaint);
             }

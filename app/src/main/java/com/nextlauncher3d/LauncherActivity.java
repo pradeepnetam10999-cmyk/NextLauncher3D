@@ -50,6 +50,7 @@ import com.nextlauncher3d.ui.AppLaunchOverlayView;
 import com.nextlauncher3d.ui.AppPickerOverlayView;
 import com.nextlauncher3d.ui.BuiltInWidgets;
 import com.nextlauncher3d.ui.ClockWidgetView;
+import com.nextlauncher3d.ui.DiscoverPageView;
 import com.nextlauncher3d.ui.FolderOverlayView;
 import com.nextlauncher3d.ui.HomeLongPressSheet;
 import com.nextlauncher3d.ui.IconView;
@@ -114,6 +115,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private View statusScrim;
     private AppActionMenuView appActionMenu;
     private PageOverviewOverlayView pageOverview;
+    private DiscoverPageView discoverPage;
 
     private final List<LauncherItem> allApps = new ArrayList<>();
     private final List<List<LauncherItem>> pages = new ArrayList<>();
@@ -287,12 +289,16 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         pager.setOnPageScrollListener(new WorkspacePagerView.OnPageScrollListener() {
             @Override public void onPageScrolled(float pageOffset) {
                 indicator.setPosition(pageOffset);
-                float centered = pageOffset - Math.max(0, (pages.size() - 1) * 0.5f);
+                float total = Math.max(1, pages.size() + discoverOffset());
+                float centered = pageOffset - (total - 1) * 0.5f;
                 wallpaperView.setPageParallax(centered);
                 liveSceneView.setPageParallax(centered);
             }
             @Override public void onPageSettled(int pageIndex) {
                 sfx.playSwipe();
+                if (discoverOffset() == 1 && pageIndex == 0 && discoverPage != null) {
+                    discoverPage.ensureLoaded();
+                }
             }
         });
         chrome.addView(pager, new LinearLayout.LayoutParams(
@@ -317,7 +323,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                     if (folderOverlay.isOpen()) folderOverlay.close();
                     if (appDrawer.isOpen()) appDrawer.close();
                     if (pageOverview != null && pageOverview.isOpen()) pageOverview.close();
-                    pager.snapToPage(safeDefaultPage());
+                    snapToUserPage(safeDefaultPage());
                 } else if (slotIndex == 1) {
                     sfx.playTap();
                     openDialer();
@@ -358,7 +364,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             @Override public void onRemoveFromFolder(LauncherItem folder, LauncherItem child) {
                 sfx.playDrop();
                 folder.children.remove(child);
-                addItemToPageOrNext(child, pager.getCurrentPage());
+                addItemToPageOrNext(child, currentUserPage());
                 if (folder.children.size() == 1) replaceWorkspaceItem(folder, folder.children.get(0));
                 else if (folder.children.isEmpty()) removeWorkspaceItem(folder);
                 repo.saveWorkspaceLayout(pages);
@@ -378,10 +384,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             }
             @Override public void onAddToHome(LauncherItem item) {
                 sfx.playDrop();
-                int target = addItemToPageOrNext(item, pager.getCurrentPage());
+                int target = addItemToPageOrNext(item, currentUserPage());
                 repo.saveWorkspaceLayout(pages);
                 rebuildWorkspaceUI();
-                pager.snapToPage(target);
+                snapToUserPage(target);
                 Toast.makeText(LauncherActivity.this, "Added " + item.title + " to Page " + (target + 1), Toast.LENGTH_SHORT).show();
             }
             @Override public void onClosed() {
@@ -402,11 +408,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         widgetPicker = new WidgetPickerOverlayView(this);
         widgetPicker.setListener(new WidgetPickerOverlayView.Listener() {
             @Override public void onBuiltInSelected(String type) {
-                int targetPage = Math.max(0, Math.min(pages.size() - 1, pager.getCurrentPage()));
+                int targetPage = currentUserPage();
                 widgetEntries.add(new WidgetEntry(type, -1, targetPage));
                 saveWidgets();
                 rebuildWorkspaceUI();
-                pager.snapToPage(targetPage);
+                snapToUserPage(targetPage);
                 Toast.makeText(LauncherActivity.this, "Widget added to Page " + (targetPage + 1) + "! Long-press to remove.", Toast.LENGTH_SHORT).show();
             }
             @Override public void onSystemWidgetSelected(AppWidgetProviderInfo info) {
@@ -454,11 +460,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         pageOverview = new PageOverviewOverlayView(this);
         pageOverview.setListener(new PageOverviewOverlayView.Listener() {
             @Override public void onJumpToPage(int pageIndex) {
-                pager.snapToPage(pageIndex);
+                snapToUserPage(pageIndex);
             }
             @Override public void onSetDefaultPage(int pageIndex) {
                 tm.setDefaultHomePage(pageIndex);
-                indicator.setDefaultPage(safeDefaultPage());
+                indicator.setDefaultPage(safeDefaultPage() + discoverOffset());
                 refreshPageOverview();
                 Toast.makeText(LauncherActivity.this, "Page " + (pageIndex + 1) + " set as Default Home 🏠", Toast.LENGTH_SHORT).show();
             }
@@ -536,7 +542,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 return;
             } catch (Exception ignored) {}
         }
-        int targetPage = Math.max(0, Math.min(pages.size() - 1, pager.getCurrentPage()));
+        int targetPage = currentUserPage();
         widgetEntries.add(new WidgetEntry("system", widgetId, targetPage));
         saveWidgets();
         rebuildWorkspaceUI();
@@ -552,7 +558,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         liveSceneView.applyTheme(accent, sec);
         liveSceneView.setLiveFxEnabled(tm.isLiveFxEnabled());
         indicator.setAccentColor(accent);
-        indicator.setDefaultPage(safeDefaultPage());
+        indicator.setHasDiscoverPage(tm.isDiscoverPageEnabled());
+        indicator.setDefaultPage(safeDefaultPage() + discoverOffset());
         morphDock.applyConfig(accent, tm.getDockStyle(), tm.getDockGlassAlpha(), tm.getDockRadiusDp());
         pager.setTransitionMode(tm.getTransitionMode());
         folderOverlay.applyTheme(accent, sec, tm.getIconShape());
@@ -561,6 +568,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         dockAppPicker.applyTheme(accent);
         if (appActionMenu != null) appActionMenu.applyTheme(accent);
         if (pageOverview != null) pageOverview.applyTheme(accent);
+        if (discoverPage != null) discoverPage.applyTheme(accent);
         windowsShade.applyTheme(accent);
         windowsShade.setBatteryPct(batteryPct);
         topPullHandle.setVisibility(tm.isWindowsShadeEnabled() ? View.VISIBLE : View.GONE);
@@ -693,8 +701,9 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         if (!hasJumpedToDefault || forceReset) {
             hasJumpedToDefault = true;
-            pager.jumpToPage(def);
-            indicator.setPosition(def);
+            int rawTarget = def + discoverOffset();
+            pager.jumpToPage(rawTarget);
+            indicator.setPosition(rawTarget);
         }
     }
 
@@ -715,7 +724,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private void rebuildWorkspaceUI() {
-        int savedPage = Math.min(pager.getCurrentPage(), Math.max(0, pages.size() - 1));
+        int off = discoverOffset();
+        int prevUserPage = currentUserPage();
         for (ClockWidgetView cw : activeClockWidgets) cw.setTicking(false);
         activeClockWidgets.clear();
         clockWidget = null;
@@ -729,6 +739,15 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         int shape = tm.getIconShape();
         int accent = tm.getAccentColor();
         int sec = tm.getSecondaryColor();
+
+        // Optional -1 Google Discover Page (left of Page 1!)
+        if (off == 1) {
+            if (discoverPage == null) {
+                discoverPage = new DiscoverPageView(this);
+            }
+            discoverPage.applyTheme(accent);
+            pager.addView(discoverPage);
+        }
 
         for (int p = 0; p < pages.size(); p++) {
             final int pageIdx = p;
@@ -828,10 +847,12 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             pager.addView(pageRoot);
         }
 
-        indicator.setPageCount(pages.size());
-        indicator.setDefaultPage(safeDefaultPage());
-        indicator.setPosition(savedPage);
-        pager.jumpToPage(savedPage);
+        int targetRaw = Math.max(0, Math.min(pages.size() - 1, prevUserPage)) + off;
+        indicator.setHasDiscoverPage(off == 1);
+        indicator.setPageCount(pages.size() + off);
+        indicator.setDefaultPage(safeDefaultPage() + off);
+        indicator.setPosition(targetRaw);
+        pager.jumpToPage(targetRaw);
         refreshPageOverview();
     }
 
@@ -1136,7 +1157,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             sfx.playDrop();
             repo.saveWorkspaceLayout(pages);
             rebuildWorkspaceUI();
-            pager.snapToPage(targetPage);
+            snapToUserPage(targetPage);
         }
     }
 
@@ -1214,6 +1235,21 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         }
     }
 
+    private int discoverOffset() {
+        return (tm != null && tm.isDiscoverPageEnabled()) ? 1 : 0;
+    }
+
+    private int currentUserPage() {
+        if (pages.isEmpty() || pager == null) return 0;
+        return Math.max(0, Math.min(pages.size() - 1, pager.getCurrentPage() - discoverOffset()));
+    }
+
+    private void snapToUserPage(int userPage) {
+        if (pages.isEmpty() || pager == null) return;
+        int clamped = Math.max(0, Math.min(pages.size() - 1, userPage));
+        pager.snapToPage(clamped + discoverOffset());
+    }
+
     private int safeDefaultPage() {
         if (pages.isEmpty()) return 0;
         return Math.max(0, Math.min(pages.size() - 1, tm.getDefaultHomePage()));
@@ -1242,13 +1278,13 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         if (pageOverview == null) return;
         pageOverview.applyTheme(tm.getAccentColor());
         pageOverview.show(pages, countWidgetsPerPage(), clockFlagsPerPage(),
-                pager.getCurrentPage(), safeDefaultPage());
+                currentUserPage(), safeDefaultPage());
     }
 
     private void refreshPageOverview() {
         if (pageOverview != null && pageOverview.isOpen()) {
             pageOverview.refresh(pages, countWidgetsPerPage(), clockFlagsPerPage(),
-                    pager.getCurrentPage(), safeDefaultPage());
+                    currentUserPage(), safeDefaultPage());
         }
     }
 
@@ -1257,7 +1293,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         repo.saveWorkspaceLayout(pages);
         rebuildWorkspaceUI();
         int newIdx = pages.size() - 1;
-        pager.snapToPage(newIdx);
+        snapToUserPage(newIdx);
         refreshPageOverview();
         Toast.makeText(this, "Added empty Page " + (newIdx + 1), Toast.LENGTH_SHORT).show();
     }
@@ -1298,17 +1334,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private void moveItemToPage(LauncherItem item, int targetPage) {
         if (targetPage < 0 || targetPage >= pages.size()) return;
         removeWorkspaceItem(item);
-        int max = (countWidgetsPerPage()[targetPage] > 0) ? PAGE0_APP_SLOTS : PAGE_N_APP_SLOTS;
-        if (pages.get(targetPage).size() >= max) {
-            // Still allow adding so user never feels blocked
-            pages.get(targetPage).add(item);
-        } else {
-            pages.get(targetPage).add(item);
-        }
+        pages.get(targetPage).add(item);
         sfx.playDrop();
         repo.saveWorkspaceLayout(pages);
         rebuildWorkspaceUI();
-        pager.snapToPage(targetPage);
+        snapToUserPage(targetPage);
         Toast.makeText(this, "Moved " + item.title + " to Page " + (targetPage + 1), Toast.LENGTH_SHORT).show();
     }
 
@@ -1376,7 +1406,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         } else if (requestCode == REQ_CONFIG_WIDGET && data != null) {
             int wid = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
             if (resultCode == RESULT_OK && wid >= 0) {
-                int targetPage = Math.max(0, Math.min(pages.size() - 1, pager.getCurrentPage()));
+                int targetPage = currentUserPage();
                 widgetEntries.add(new WidgetEntry("system", wid, targetPage));
                 saveWidgets();
                 rebuildWorkspaceUI();
@@ -1460,6 +1490,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     @Override
     protected void onDestroy() {
+        if (discoverPage != null) discoverPage.shutdown();
         if (sfx != null) sfx.release();
         super.onDestroy();
     }
@@ -1544,7 +1575,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         else if (folderOverlay.isOpen()) folderOverlay.close();
         else if (appDrawer.isOpen()) appDrawer.close();
         else if (isEditMode) setEditMode(false);
-        else pager.snapToPage(safeDefaultPage());
+        else snapToUserPage(safeDefaultPage());
     }
 
     private FrameLayout.LayoutParams matchParent() {

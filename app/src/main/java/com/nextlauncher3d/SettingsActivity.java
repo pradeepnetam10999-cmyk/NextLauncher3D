@@ -297,6 +297,11 @@ public class SettingsActivity extends Activity {
             finishWithAnim();
         });
         wCard.addView(addWidgetBtn);
+        addSwitchRow(wCard, "Show -1 Google Discover Page (Swipe left from Page 1)", tm.isDiscoverPageEnabled(), checked -> {
+            tm.setDiscoverPageEnabled(checked);
+            setResult(RESULT_OK);
+            Toast.makeText(this, checked ? "-1 Discover Page enabled!" : "-1 Discover Page hidden", Toast.LENGTH_SHORT).show();
+        });
         content.addView(wCard);
 
         // 4. Real Home Screen Wallpaper & Themes
@@ -465,9 +470,23 @@ public class SettingsActivity extends Activity {
         dockCard.addView(resetDockBtn);
         content.addView(dockCard);
 
-        // 4c. Global Windows Action Center & Permissions Hub
-        addSectionTitle("WINDOWS SHADE & PERMISSIONS");
+        // 4c. Global Windows Action Center (Super / One Shade Mode) & Permissions Hub
+        addSectionTitle("GLOBAL WINDOWS SHADE (ONE SHADE MODE)");
         LinearLayout winCard = makeCard();
+
+        boolean shadeActive = com.nextlauncher3d.notif.WindowsShadeOverlayService.isRunning();
+        TextView shadeStatus = new TextView(this);
+        shadeStatus.setText(shadeActive ? "●  ACTIVE — Ready over ALL apps (pull from top edge)"
+                : "○  NOT RUNNING — Grant 'Display Over Other Apps' & tap Start");
+        shadeStatus.setTextColor(shadeActive ? Color.parseColor("#00E676") : Color.parseColor("#FFB74D"));
+        shadeStatus.setTextSize(11.8f);
+        shadeStatus.setTypeface(null, Typeface.BOLD);
+        shadeStatus.setPadding(dp(10), dp(8), dp(10), dp(8));
+        shadeStatus.setBackground(makeOptionBg(shadeActive));
+        LinearLayout.LayoutParams ssLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ssLp.bottomMargin = dp(8);
+        winCard.addView(shadeStatus, ssLp);
 
         addSwitchRow(winCard, "Windows Action Center (Home)", tm.isWindowsShadeEnabled(), checked -> {
             tm.setWindowsShadeEnabled(checked);
@@ -476,15 +495,87 @@ public class SettingsActivity extends Activity {
         addSwitchRow(winCard, "Global Shade Over All Apps", tm.isGlobalShadeEnabled(), checked -> {
             tm.setGlobalShadeEnabled(checked);
             setResult(RESULT_OK);
-            if (checked && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M
-                    && !Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Grant 'Display over other apps' below first!", Toast.LENGTH_LONG).show();
-            }
+            applyShadeServiceNow(checked);
+            renderAllSections();
+        });
+        addSwitchRow(winCard, "Auto-Start After Phone Reboot", tm.isShadeAutoStartBoot(), checked -> {
+            tm.setShadeAutoStartBoot(checked);
+            setResult(RESULT_OK);
+        });
+        addSwitchRow(winCard, "Show Subtle Top Edge Line", tm.isShadeEdgeLineVisible(), checked -> {
+            tm.setShadeEdgeLineVisible(checked);
+            setResult(RESULT_OK);
+            if (tm.isGlobalShadeEnabled()) applyShadeServiceNow(true);
         });
         addSwitchRow(winCard, "Hide System Status Bar (Off = show clock/network/battery %)", tm.isHideSystemStatusBar(), checked -> {
             tm.setHideSystemStatusBar(checked);
             setResult(RESULT_OK);
         });
+
+        TextView zoneLbl = new TextView(this);
+        zoneLbl.setText("Top Edge Trigger Area (Pull down over any app):");
+        zoneLbl.setTextColor(Color.parseColor("#B5CEE6"));
+        zoneLbl.setTextSize(11.5f);
+        zoneLbl.setPadding(dp(4), dp(8), dp(4), dp(4));
+        winCard.addView(zoneLbl);
+
+        GridLayout zoneGrid = new GridLayout(this);
+        zoneGrid.setColumnCount(2);
+        int curZone = tm.getShadeTriggerZone();
+        int zw = (getResources().getDisplayMetrics().widthPixels - dp(68)) / 2;
+        for (int i = 0; i < ThemeManager.SHADE_ZONE_NAMES.length; i++) {
+            final int zIdx = i;
+            TextView zChip = makeChoiceChip((zIdx == curZone ? "● " : "") + ThemeManager.SHADE_ZONE_NAMES[i], zIdx == curZone);
+            zChip.setOnClickListener(v -> {
+                tm.setShadeTriggerZone(zIdx);
+                setResult(RESULT_OK);
+                if (tm.isGlobalShadeEnabled()) applyShadeServiceNow(true);
+                renderAllSections();
+            });
+            GridLayout.LayoutParams zlp = new GridLayout.LayoutParams();
+            zlp.width = zw;
+            zlp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            zoneGrid.addView(zChip, zlp);
+        }
+        winCard.addView(zoneGrid);
+
+        TextView htLbl = new TextView(this);
+        htLbl.setText("Trigger Height Sensitivity: " + tm.getShadeTriggerHeightDp() + "dp");
+        htLbl.setTextColor(Color.parseColor("#B5CEE6"));
+        htLbl.setTextSize(11.5f);
+        htLbl.setPadding(dp(4), dp(8), dp(4), dp(2));
+        winCard.addView(htLbl);
+
+        android.widget.SeekBar htBar = new android.widget.SeekBar(this);
+        htBar.setMax(22);
+        htBar.setProgress(Math.max(0, tm.getShadeTriggerHeightDp() - 10));
+        htBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
+                if (!fromUser) return;
+                int val = 10 + p;
+                tm.setShadeTriggerHeightDp(val);
+                htLbl.setText("Trigger Height Sensitivity: " + val + "dp");
+                setResult(RESULT_OK);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) {
+                if (tm.isGlobalShadeEnabled()) applyShadeServiceNow(true);
+            }
+        });
+        winCard.addView(htBar);
+
+        TextView startNowBtn = makeChoiceChip("▶  Start / Restart Global Shade Service Now", true);
+        startNowBtn.setPadding(dp(12), dp(11), dp(12), dp(11));
+        startNowBtn.setOnClickListener(v -> {
+            tm.setGlobalShadeEnabled(true);
+            applyShadeServiceNow(true);
+            v.postDelayed(this::renderAllSections, 300L);
+        });
+        LinearLayout.LayoutParams snLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        snLp.topMargin = dp(8);
+        snLp.bottomMargin = dp(6);
+        winCard.addView(startNowBtn, snLp);
 
         boolean hasOverlay = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M
                 || Settings.canDrawOverlays(this);
@@ -495,7 +586,7 @@ public class SettingsActivity extends Activity {
         boolean hasDnd = nm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M
                 && nm.isNotificationPolicyAccessGranted();
 
-        addPermButton(winCard, (hasOverlay ? "✅ " : "⚠ ") + "Display Over Other Apps (Global Shade)",
+        addPermButton(winCard, (hasOverlay ? "✅ " : "⚠ ") + "Display Over Other Apps (Required for Global Shade)",
                 () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:" + getPackageName()))));
         addPermButton(winCard, (hasNotif ? "✅ " : "⚠ ") + "Notification Access (Live Notifications)",
@@ -507,7 +598,7 @@ public class SettingsActivity extends Activity {
                 () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
 
         TextView note = new TextView(this);
-        note.setText("Note: On unrooted Android, only the OS can permanently turn off the built-in system shade globally. With 'Display Over Other Apps' enabled, pulling down from the top center edge opens the Windows Action Center over ANY app.\nTip for global system animation speed: Settings → Developer Options → Window/Transition animation scale = 0x.");
+        note.setText("Just like Super Shade / One Shade: once 'Display Over Other Apps' is granted, pulling down from the top edge opens your Windows Action Center over ANY app (WhatsApp, YouTube, Games, etc.) and auto-starts after reboot.");
         note.setTextColor(Color.parseColor("#92AEC9"));
         note.setTextSize(10.8f);
         note.setPadding(dp(4), dp(8), dp(4), dp(2));
@@ -610,7 +701,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v9.0.0 Pages Studio & Clean Home\nPage Previews • Default Home Picker • Removable Clock • 1-Tap Moves");
+        ver.setText("Next Launcher 3D  •  v10.0.0 Discover & One Shade\n-1 Google Discover • Global One Shade Mode • Pages Studio");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);
@@ -847,6 +938,35 @@ public class SettingsActivity extends Activity {
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    private void applyShadeServiceNow(boolean enable) {
+        Intent svc = new Intent(this, com.nextlauncher3d.notif.WindowsShadeOverlayService.class);
+        if (!enable) {
+            try { stopService(svc); } catch (Exception ignored) {}
+            Toast.makeText(this, "Global Shade paused", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean canOverlay = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M
+                || Settings.canDrawOverlays(this);
+        if (!canOverlay) {
+            Toast.makeText(this, "Grant 'Display Over Other Apps' below first!", Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) {}
+            return;
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+            Toast.makeText(this, "Global Shade active over all apps!", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not start Global Shade: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }

@@ -13,6 +13,7 @@ import android.os.IBinder;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -23,29 +24,43 @@ import com.nextlauncher3d.theme.ThemeManager;
 import com.nextlauncher3d.ui.WindowsActionCenterView;
 
 /**
- * Global background overlay service allowing the Windows 10 Mobile Action Center
- * to pull down from the top edge OVER ANY APP (WhatsApp, YouTube, Chrome, Settings, etc.)
- * once the user grants SYSTEM_ALERT_WINDOW ("Display over other apps").
+ * Super Shade / One Shade grade Global Overlay Service:
+ * - Works over ANY app (WhatsApp, YouTube, Instagram, Chrome, Games, Settings, etc.)
+ * - Customizable top trigger zone: Full Width / Center / Left Half / Right Half
+ * - Adjustable trigger height (10dp - 32dp) & optional subtle accent edge line
+ * - Smooth VelocityTracker pull-down physics & Pause/Settings notification actions
+ * - Auto-restarts on device boot via ShadeBootReceiver
  */
 public class WindowsShadeOverlayService extends Service {
+    public static final String ACTION_RELOAD_CONFIG = "com.nextlauncher3d.ACTION_RELOAD_SHADE_CONFIG";
+    public static final String ACTION_PAUSE_SHADE = "com.nextlauncher3d.ACTION_PAUSE_SHADE";
+
     private static final String CHANNEL_ID = "windows_shade_fg_channel";
     private static final int FG_ID = 5055;
+    private static volatile boolean running = false;
 
     private WindowManager wm;
     private View edgeHandle;
     private WindowsActionCenterView shadeOverlay;
     private ThemeManager tm;
     private float startY = 0f;
+    private float startX = 0f;
     private boolean dragging = false;
+    private VelocityTracker velocityTracker;
+
+    public static boolean isRunning() {
+        return running;
+    }
 
     @Override
     public void onCreate() {
         super.onCreate();
+        running = true;
         tm = new ThemeManager(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         startAsForeground();
         if (canDrawOverlays()) {
-            attachEdgeHandle();
+            attachOrUpdateEdgeHandle();
             LauncherNotificationService.setListener(() -> {
                 if (shadeOverlay != null && shadeOverlay.isOpen()) {
                     shadeOverlay.post(() -> shadeOverlay.refreshNotifications(false));
@@ -63,68 +78,139 @@ public class WindowsShadeOverlayService extends Service {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "Global Windows Notification Shade", NotificationManager.IMPORTANCE_MIN);
             ch.setShowBadge(false);
+            ch.setSound(null, null);
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
         }
-        Intent openHome = new Intent(this, LauncherActivity.class);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, openHome,
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                : PendingIntent.FLAG_UPDATE_CURRENT;
+
+        PendingIntent openHome = PendingIntent.getActivity(this, 0,
+                new Intent(this, LauncherActivity.class), piFlags);
+        PendingIntent openSet = PendingIntent.getActivity(this, 1,
+                new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), piFlags);
+        PendingIntent pauseIntent = PendingIntent.getService(this, 2,
+                new Intent(this, WindowsShadeOverlayService.class).setAction(ACTION_PAUSE_SHADE), piFlags);
 
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        b.setContentTitle("Windows Shade Active")
-                .setContentText("Pull down from top center edge over any app")
+        b.setContentTitle("Global Windows Shade Active")
+                .setContentText("Pull down from top edge over any app")
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentIntent(pi)
-                .setOngoing(true);
+                .setContentIntent(openHome)
+                .setOngoing(true)
+                .addAction(0, "Settings", openSet)
+                .addAction(0, "Pause", pauseIntent);
         startForeground(FG_ID, b.build());
     }
 
-    private void attachEdgeHandle() {
-        if (edgeHandle != null) return;
+    private void attachOrUpdateEdgeHandle() {
+        if (!canDrawOverlays() || wm == null) return;
+
+        int zone = tm.getShadeTriggerZone();
+        int heightDp = tm.getShadeTriggerHeightDp();
+        boolean showLine = tm.isShadeEdgeLineVisible();
+        int accent = tm.getAccentColor();
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+
+        int w;
+        int gravity;
+        switch (zone) {
+            case ThemeManager.SHADE_ZONE_CENTER:
+                w = (int) (screenW * 0.56f);
+                gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                break;
+            case ThemeManager.SHADE_ZONE_LEFT:
+                w = (int) (screenW * 0.50f);
+                gravity = Gravity.TOP | Gravity.START;
+                break;
+            case ThemeManager.SHADE_ZONE_RIGHT:
+                w = (int) (screenW * 0.50f);
+                gravity = Gravity.TOP | Gravity.END;
+                break;
+            case ThemeManager.SHADE_ZONE_FULL:
+            default:
+                w = WindowManager.LayoutParams.MATCH_PARENT;
+                gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                break;
+        }
+
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
 
-        // Thin centered top-edge transparent strip (leaves status bar icons 100% clear & visible!)
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                dp(140), dp(10), type,
+                w, dp(heightDp), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.gravity = gravity;
 
-        edgeHandle = new View(this);
-        edgeHandle.setBackgroundColor(Color.TRANSPARENT);
-        edgeHandle.setOnTouchListener((v, ev) -> {
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    startY = ev.getRawY();
-                    dragging = false;
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    float dy = ev.getRawY() - startY;
-                    if (!dragging && dy > dp(18)) {
-                        dragging = true;
-                        showShadeOverlay();
-                    }
-                    if (dragging && shadeOverlay != null) {
-                        shadeOverlay.updatePullDrag(dy);
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (dragging && shadeOverlay != null) {
-                        shadeOverlay.endPullDrag(ev.getRawY() - startY, 0f);
-                    }
-                    dragging = false;
-                    return true;
+        if (edgeHandle == null) {
+            edgeHandle = new View(this);
+            edgeHandle.setOnTouchListener((v, ev) -> handleEdgeTouch(ev));
+            try {
+                wm.addView(edgeHandle, lp);
+            } catch (Exception ignored) {
+                edgeHandle = null;
+                return;
             }
-            return false;
-        });
+        } else {
+            try {
+                wm.updateViewLayout(edgeHandle, lp);
+            } catch (Exception ignored) {}
+        }
 
-        try { wm.addView(edgeHandle, lp); } catch (Exception ignored) {}
+        // Ultra-light edge indicator (when enabled) or near-transparent touch receiver
+        if (showLine) {
+            edgeHandle.setBackgroundColor(Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        } else {
+            edgeHandle.setBackgroundColor(Color.argb(1, 0, 0, 0));
+        }
+    }
+
+    private boolean handleEdgeTouch(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                startX = ev.getRawX();
+                startY = ev.getRawY();
+                dragging = false;
+                if (velocityTracker != null) velocityTracker.recycle();
+                velocityTracker = VelocityTracker.obtain();
+                velocityTracker.addMovement(ev);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (velocityTracker != null) velocityTracker.addMovement(ev);
+                float dx = Math.abs(ev.getRawX() - startX);
+                float dy = ev.getRawY() - startY;
+                if (!dragging && dy > dp(14) && dy > dx * 1.15f) {
+                    dragging = true;
+                    showShadeOverlay();
+                }
+                if (dragging && shadeOverlay != null) {
+                    shadeOverlay.updatePullDrag(dy);
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                float vy = 0f;
+                if (velocityTracker != null) {
+                    velocityTracker.addMovement(ev);
+                    velocityTracker.computeCurrentVelocity(1000);
+                    vy = velocityTracker.getYVelocity();
+                    velocityTracker.recycle();
+                    velocityTracker = null;
+                }
+                if (dragging && shadeOverlay != null) {
+                    shadeOverlay.endPullDrag(ev.getRawY() - startY, vy);
+                }
+                dragging = false;
+                return true;
+        }
+        return false;
     }
 
     private void showShadeOverlay() {
@@ -166,16 +252,26 @@ public class WindowsShadeOverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!canDrawOverlays()) {
+        if (intent != null && ACTION_PAUSE_SHADE.equals(intent.getAction())) {
+            tm.setGlobalShadeEnabled(false);
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (edgeHandle == null) attachEdgeHandle();
+        if (!canDrawOverlays() || !tm.isGlobalShadeEnabled()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        attachOrUpdateEdgeHandle();
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        running = false;
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
         removeShadeOverlay();
         if (edgeHandle != null) {
             try { wm.removeView(edgeHandle); } catch (Exception ignored) {}
