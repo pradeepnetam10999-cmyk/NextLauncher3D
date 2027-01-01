@@ -153,30 +153,33 @@ public class AppActionMenuView extends FrameLayout {
             actionsBox.addView(shiftRow, srLp);
         }
 
-        // Row 2: Instant 1-tap "Move to Page" chips
+        // Row 2: Instant 1-tap "Move to Page" chips (all pages, horizontally scrollable)
         if (totalPages > 1) {
+            android.widget.HorizontalScrollView pScroll = new android.widget.HorizontalScrollView(getContext());
+            pScroll.setHorizontalScrollBarEnabled(false);
             LinearLayout pageRow = new LinearLayout(getContext());
             pageRow.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
-                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            prLp.bottomMargin = dp(6);
-            int showPages = Math.min(5, totalPages);
-            for (int p = 0; p < showPages; p++) {
+            for (int p = 0; p < totalPages; p++) {
                 final int targetP = p;
                 boolean active = (p == currentPage);
                 TextView pChip = makeChip(active ? "● P" + (p + 1) : "→ P" + (p + 1), !active);
-                pChip.setPadding(dp(4), dp(8), dp(4), dp(8));
-                pChip.setTextSize(10.5f);
+                pChip.setPadding(dp(12), dp(8), dp(12), dp(8));
+                pChip.setTextSize(10.8f);
                 pChip.setOnClickListener(v -> {
                     if (active) return;
                     close();
                     if (listener != null) listener.onMoveToPage(item, targetP);
                 });
-                LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-                if (p < showPages - 1) pcLp.rightMargin = dp(4);
+                LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(
+                        LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                if (p < totalPages - 1) pcLp.rightMargin = dp(5);
                 pageRow.addView(pChip, pcLp);
             }
-            actionsBox.addView(pageRow, prLp);
+            pScroll.addView(pageRow, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            prLp.bottomMargin = dp(6);
+            actionsBox.addView(pScroll, prLp);
         }
 
         // Drag / Rearrange Mode

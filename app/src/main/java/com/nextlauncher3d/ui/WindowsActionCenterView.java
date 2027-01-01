@@ -709,17 +709,32 @@ public class WindowsActionCenterView extends FrameLayout {
 
             for (LauncherNotificationService.NotifItem item : entry.getValue()) {
                 boolean isExp = expandedNotifKeys.contains(item.key);
+                LinearLayout card = new LinearLayout(getContext());
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(12), dp(10), dp(10), dp(10));
+                card.setBackgroundColor(Color.parseColor("#0D0D0D"));
+                card.setClickable(true);
+
                 LinearLayout row = new LinearLayout(getContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12), dp(10), dp(8), dp(10));
-                row.setBackgroundColor(Color.parseColor("#0A0A0A"));
-                row.setClickable(true);
 
-                if (item.appIcon != null) {
-                    ImageView iv = new ImageView(getContext());
+                // Prefer rich largeIcon (avatar / thumbnail) with appIcon fallback
+                ImageView iv = new ImageView(getContext());
+                if (item.largeIcon != null) {
+                    iv.setImageBitmap(item.largeIcon);
+                    iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                } else if (item.appIcon != null) {
                     iv.setImageDrawable(item.appIcon);
-                    LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+                    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                }
+                android.graphics.drawable.GradientDrawable iconClip = new android.graphics.drawable.GradientDrawable();
+                iconClip.setCornerRadius(dp(8));
+                iconClip.setColor(Color.parseColor("#1A1A1A"));
+                iv.setBackground(iconClip);
+                iv.setClipToOutline(true);
+                if (item.largeIcon != null || item.appIcon != null) {
+                    LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(40), dp(40));
                     iLp.rightMargin = dp(11);
                     row.addView(iv, iLp);
                 }
@@ -736,13 +751,25 @@ public class WindowsActionCenterView extends FrameLayout {
                 t.setEllipsize(TextUtils.TruncateAt.END);
                 textCol.addView(t);
 
-                if (!item.text.isEmpty()) {
+                if (!item.subText.isEmpty()) {
+                    TextView sub = new TextView(getContext());
+                    sub.setText(item.subText);
+                    sub.setTextColor(accentColor);
+                    sub.setTextSize(10.5f);
+                    sub.setSingleLine(true);
+                    sub.setEllipsize(TextUtils.TruncateAt.END);
+                    textCol.addView(sub);
+                }
+
+                String displayBody = (!item.bigText.isEmpty()) ? item.bigText : item.text;
+                if (!displayBody.isEmpty()) {
                     TextView msg = new TextView(getContext());
-                    msg.setText(item.text);
-                    msg.setTextColor(Color.parseColor("#C2C2C2"));
+                    msg.setText(displayBody);
+                    msg.setTextColor(Color.parseColor("#CCCCCC"));
                     msg.setTextSize(12.2f);
-                    msg.setMaxLines(isExp ? 8 : 1);
+                    msg.setMaxLines(isExp ? 12 : 2);
                     msg.setEllipsize(TextUtils.TruncateAt.END);
+                    msg.setPadding(0, dp(2), 0, 0);
                     textCol.addView(msg);
                 }
                 row.addView(textCol, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -762,8 +789,9 @@ public class WindowsActionCenterView extends FrameLayout {
                 TextView expBtn = new TextView(getContext());
                 expBtn.setText(isExp ? "⌃" : "⌄");
                 expBtn.setTextColor(accentColor);
-                expBtn.setTextSize(15f);
-                expBtn.setPadding(dp(8), dp(2), dp(6), dp(2));
+                expBtn.setTextSize(16f);
+                expBtn.setPadding(dp(10), dp(4), dp(8), dp(4));
+                expBtn.setClickable(true);
                 expBtn.setOnClickListener(v -> {
                     if (expandedNotifKeys.contains(item.key)) expandedNotifKeys.remove(item.key);
                     else expandedNotifKeys.add(item.key);
@@ -775,34 +803,113 @@ public class WindowsActionCenterView extends FrameLayout {
                     TextView disBtn = new TextView(getContext());
                     disBtn.setText("✕");
                     disBtn.setTextColor(Color.parseColor("#B0B0B0"));
-                    disBtn.setTextSize(12f);
-                    disBtn.setPadding(dp(6), dp(3), dp(6), dp(2));
-                    disBtn.setOnClickListener(v -> row.animate().translationX(getWidth()).alpha(0f).setDuration(220L)
+                    disBtn.setTextSize(12.5f);
+                    disBtn.setPadding(dp(8), dp(4), dp(8), dp(4));
+                    disBtn.setClickable(true);
+                    disBtn.setOnClickListener(v -> card.animate().translationX(getWidth()).alpha(0f).setDuration(220L)
                             .withEndAction(() -> LauncherNotificationService.dismiss(item.key)).start());
                     ctrlRow.addView(disBtn);
                 }
                 rightCol.addView(ctrlRow);
                 row.addView(rightCol);
+                card.addView(row);
 
-                row.setOnClickListener(v -> {
-                    if (item.contentIntent != null) {
-                        try { item.contentIntent.send(); close(); } catch (Exception ignored) {}
+                // Wide media / photo / screenshot preview (BigPictureStyle)
+                if (item.bigPicture != null) {
+                    ImageView pic = new ImageView(getContext());
+                    pic.setImageBitmap(item.bigPicture);
+                    pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    android.graphics.drawable.GradientDrawable picBg = new android.graphics.drawable.GradientDrawable();
+                    picBg.setCornerRadius(dp(10));
+                    picBg.setColor(Color.parseColor("#181818"));
+                    pic.setBackground(picBg);
+                    pic.setClipToOutline(true);
+                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                            LayoutParams.MATCH_PARENT, isExp ? dp(200) : dp(116));
+                    pLp.topMargin = dp(8);
+                    card.addView(pic, pLp);
+                }
+
+                // Notification action buttons (e.g. Mark Read / Open / Reply)
+                if (isExp && item.actions != null && item.actions.length > 0) {
+                    LinearLayout actRow = new LinearLayout(getContext());
+                    actRow.setOrientation(LinearLayout.HORIZONTAL);
+                    actRow.setPadding(0, dp(8), 0, 0);
+                    int actLimit = Math.min(item.actions.length, 3);
+                    for (int ai = 0; ai < actLimit; ai++) {
+                        final android.app.Notification.Action action = item.actions[ai];
+                        if (action == null || TextUtils.isEmpty(action.title)) continue;
+                        TextView aBtn = new TextView(getContext());
+                        aBtn.setText(action.title.toString().toUpperCase(Locale.getDefault()));
+                        aBtn.setTextColor(accentColor);
+                        aBtn.setTextSize(10.5f);
+                        aBtn.setTypeface(null, Typeface.BOLD);
+                        aBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+                        aBtn.setBackgroundColor(Color.parseColor("#1E1E1E"));
+                        aBtn.setClickable(true);
+                        aBtn.setOnClickListener(v -> {
+                            sendPendingIntentSafely(action.actionIntent, item.packageName);
+                        });
+                        LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
+                                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                        aLp.rightMargin = dp(6);
+                        actRow.addView(aBtn, aLp);
                     }
-                });
+                    card.addView(actRow);
+                }
+
+                card.setOnClickListener(v -> openNotificationSource(item));
 
                 if (animateItems) {
-                    row.setAlpha(0f);
-                    row.setTranslationX(-dp(24));
-                    row.animate().alpha(1f).translationX(0f).setStartDelay(Math.min(idx * 30L, 260L))
+                    card.setAlpha(0f);
+                    card.setTranslationX(-dp(24));
+                    card.animate().alpha(1f).translationX(0f).setStartDelay(Math.min(idx * 30L, 260L))
                             .setDuration(260L).setInterpolator(new DecelerateInterpolator()).start();
                 }
-                notifList.addView(row);
+                notifList.addView(card);
 
                 View line = new View(getContext());
                 line.setBackgroundColor(Color.parseColor("#1D1D1D"));
                 notifList.addView(line, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(1)));
                 idx++;
             }
+        }
+    }
+
+    private void openNotificationSource(LauncherNotificationService.NotifItem item) {
+        if (item == null) return;
+        sendPendingIntentSafely(item.contentIntent, item.packageName);
+    }
+
+    private void sendPendingIntentSafely(android.app.PendingIntent pi, String fallbackPkg) {
+        boolean launched = false;
+        if (pi != null) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic();
+                    opts.setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                    pi.send(getContext(), 0, null, null, null, null, opts.toBundle());
+                } else {
+                    pi.send();
+                }
+                launched = true;
+            } catch (Throwable ignored) {}
+        }
+        if (!launched && fallbackPkg != null && !fallbackPkg.isEmpty()) {
+            try {
+                Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(fallbackPkg);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(launch);
+                    launched = true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (launched) {
+            close();
+        } else {
+            Toast.makeText(getContext(), "Unable to open notification source", Toast.LENGTH_SHORT).show();
         }
     }
 

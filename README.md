@@ -1,17 +1,32 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v11.0.0 — Dual Mode & Live Discover)
+# Next Launcher 3D (v12.0.0 — Fixes & Rich Previews)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v11.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v11.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v11.0.apk)**
+## 📥 Download Latest APK (v12.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v12.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v12.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's New & Fixed in v11.0.0
+## ✨ What's New & Fixed in v12.0.0
+1. **Home Page Move & App Drawer Add-to-Home Bug Fixed**
+   - Removed silent `maxSlots` truncation (`8` with widget / `12` without) — all page items now render inside a vertical `ScrollView` so moved or added apps never disappear!
+   - Added `rebuildWorkspaceUI(int forceTargetUserPage)` to jump directly to the target page without race conditions, match items by `item.id` instead of object reference, prevent duplicates, and close the App Drawer smoothly on Add-to-Home.
+   - Removed the 5-page cap on "Move to Page" chips by wrapping them in a `HorizontalScrollView`.
+2. **Live Widget Previews in Widget Picker**
+   - Built-in widgets (`Orbital Clock HUD`, `Live RAM & Storage Monitor`, `Quick System Controls`) now show live non-interactive mini previews.
+   - Installed Android system/app widgets load real previews via `loadPreviewImage()` → Android 12+ `previewLayout` → fallback `loadIcon()`, plus `cols×rows` grid size labels.
+3. **Direct Gallery Opening for Set Wallpaper**
+   - Long-press Home → **Wallpaper** now opens the Gallery / Photo Picker directly (no more detour through Settings) and lets you apply to **Home Only** or **Set System Too**.
+   - Fixed `ACTION_PICK` intent using `setDataAndType(EXTERNAL_CONTENT_URI, "image/*")` (instead of `setType` clearing the URI) plus atomic temp-file copy before applying.
+4. **Rich Notification Previews & Reliable Source Launch**
+   - Drop-down Action Center now extracts and displays `bigText` / `InboxStyle` lines, `subText`, rounded `largeIcon` thumbnails, wide `bigPicture` previews, and up to 3 `Notification.Action` buttons when expanded.
+   - Fixed tap-to-open-source with Android 14+ `MODE_BACKGROUND_ACTIVITY_START_ALLOWED` opt-in and automatic fallback to `getLaunchIntentForPackage()`.
+
+## ✨ Previous: v11.0.0
 1. **2 Home Screen Modes (`Settings → Home Pages & Widgets → Home Screen Mode`)**
    - **Mode 1 — With App Drawer (Default):** Upgraded `AppDrawerView` featuring a **persisted Recent Apps strip** + **custom Application Groups inside the Drawer** (`＋ Group`, multi-select apps, expand/collapse, delete, and long-press actions dialog!).
    - **Mode 2 — No App Drawer (Smart Grouped Home):** Automatically organizes ALL installed apps into clean category folders (`Google`, `Social & Chat`, `Media & Fun`, `Shopping & Pay`, `Tools & Work`, `System`) on Page 2+ while keeping Page 1 as a clean empty Default Home! Dock center button smartly switches to `⊞ Pages`.

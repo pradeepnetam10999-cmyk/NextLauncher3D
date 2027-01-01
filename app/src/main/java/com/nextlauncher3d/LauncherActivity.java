@@ -35,6 +35,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -82,6 +83,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private static final int REQ_SETTINGS = 3001;
     private static final int REQ_BIND_WIDGET = 3002;
     private static final int REQ_CONFIG_WIDGET = 3003;
+    private static final int REQ_PICK_WALLPAPER_DIRECT = 3004;
     private static final int APPWIDGET_HOST_ID = 1024;
 
     private static final int COLS = 4;
@@ -406,8 +408,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 sfx.playDrop();
                 int target = addItemToPageOrNext(item, currentUserPage());
                 repo.saveWorkspaceLayout(pages);
-                rebuildWorkspaceUI();
-                snapToUserPage(target);
+                rebuildWorkspaceUI(target);
+                if (appDrawer != null && appDrawer.isOpen()) appDrawer.close();
                 Toast.makeText(LauncherActivity.this, "Added " + item.title + " to Page " + (target + 1), Toast.LENGTH_SHORT).show();
             }
             @Override public void onClosed() {
@@ -420,7 +422,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         longPressSheet.setListener(new HomeLongPressSheet.Listener() {
             @Override public void onPages() { openPageOverview(); }
             @Override public void onAddWidget() { widgetPicker.open(); }
-            @Override public void onWallpaper() { openSettings(); }
+            @Override public void onWallpaper() { pickGalleryWallpaperDirect(); }
             @Override public void onSettings() { openSettings(); }
         });
         root.addView(longPressSheet, matchParent());
@@ -846,8 +848,12 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private void rebuildWorkspaceUI() {
+        rebuildWorkspaceUI(-1);
+    }
+
+    private void rebuildWorkspaceUI(int forceTargetUserPage) {
         int off = discoverOffset();
-        int prevUserPage = currentUserPage();
+        int prevUserPage = (forceTargetUserPage >= 0) ? forceTargetUserPage : currentUserPage();
         for (ClockWidgetView cw : activeClockWidgets) cw.setTicking(false);
         activeClockWidgets.clear();
         clockWidget = null;
@@ -856,7 +862,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         activeWorkspaceIcons.clear();
 
         int screenW = getResources().getDisplayMetrics().widthPixels;
-        int cellW = (screenW - dp(24)) / COLS;
+        int cellW = Math.max(dp(48), (screenW - dp(24)) / COLS);
         boolean showLabels = tm.isShowLabels();
         int shape = tm.getIconShape();
         int accent = tm.getAccentColor();
@@ -873,11 +879,18 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         for (int p = 0; p < pages.size(); p++) {
             final int pageIdx = p;
+            ScrollView pageScroll = new ScrollView(this);
+            pageScroll.setFillViewport(true);
+            pageScroll.setVerticalScrollBarEnabled(false);
+            pageScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            pageScroll.setClipChildren(false);
+            pageScroll.setClipToPadding(false);
+
             LinearLayout pageRoot = new LinearLayout(this);
             pageRoot.setOrientation(LinearLayout.VERTICAL);
             pageRoot.setClipChildren(false);
             pageRoot.setClipToPadding(false);
-            pageRoot.setPadding(dp(12), dp(2), dp(12), dp(4));
+            pageRoot.setPadding(dp(12), dp(2), dp(12), dp(12));
 
             // Render ONLY widgets belonging to this page (including Clock HUD — ALL freely removable!)
             int widgetsOnThisPage = 0;
@@ -908,9 +921,9 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             grid.setClipToPadding(false);
 
             List<LauncherItem> pageItems = pages.get(p);
-            int maxSlots = (widgetsOnThisPage > 0) ? PAGE0_APP_SLOTS : PAGE_N_APP_SLOTS;
 
-            for (int s = 0; s < Math.min(pageItems.size(), maxSlots); s++) {
+            // Render ALL items on this page — never silently truncate moved or added apps!
+            for (int s = 0; s < pageItems.size(); s++) {
                 final int slotIndex = s;
                 final LauncherItem item = pageItems.get(s);
 
@@ -940,7 +953,20 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 if (isEditMode) iv.startAnimation(ShakeAnim.createEditModeWobble(2.8f, s + p));
             }
 
+            View.OnClickListener emptyClick = v -> { if (isEditMode) setEditMode(false); };
+            View.OnLongClickListener emptyLongClick = v -> {
+                sfx.playTap();
+                longPressSheet.open();
+                return true;
+            };
+
             if (pageItems.isEmpty() && widgetsOnThisPage == 0) {
+                View spacer = new View(this);
+                spacer.setOnClickListener(emptyClick);
+                spacer.setOnLongClickListener(emptyLongClick);
+                pageRoot.addView(spacer, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
                 TextView emptyHint = new TextView(this);
                 emptyHint.setText("Clean Home Page  •  Long-press for\nPages, Widgets, Wallpaper & Settings");
                 emptyHint.setTextColor(Color.parseColor("#88D4ECFF"));
@@ -948,28 +974,33 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 emptyHint.setShadowLayer(4f, 0f, 1f, Color.BLACK);
                 emptyHint.setGravity(Gravity.CENTER);
                 emptyHint.setPadding(dp(24), dp(12), dp(24), dp(18));
+                emptyHint.setOnClickListener(emptyClick);
+                emptyHint.setOnLongClickListener(emptyLongClick);
                 LinearLayout.LayoutParams ehLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 ehLp.gravity = Gravity.BOTTOM;
-                pageRoot.addView(grid, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
                 pageRoot.addView(emptyHint, ehLp);
             } else {
+                grid.setOnClickListener(emptyClick);
+                grid.setOnLongClickListener(emptyLongClick);
                 pageRoot.addView(grid, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                View tailSpacer = new View(this);
+                tailSpacer.setOnClickListener(emptyClick);
+                tailSpacer.setOnLongClickListener(emptyLongClick);
+                pageRoot.addView(tailSpacer, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             }
 
-            pageRoot.setOnClickListener(v -> { if (isEditMode) setEditMode(false); });
-            pageRoot.setOnLongClickListener(v -> {
-                sfx.playTap();
-                longPressSheet.open();
-                return true;
-            });
+            pageRoot.setOnClickListener(emptyClick);
+            pageRoot.setOnLongClickListener(emptyLongClick);
+            pageScroll.addView(pageRoot, new ScrollView.LayoutParams(
+                    ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
 
-            pager.addView(pageRoot);
+            pager.addView(pageScroll);
         }
 
-        int targetRaw = Math.max(0, Math.min(pages.size() - 1, prevUserPage)) + off;
+        int targetRaw = pages.isEmpty() ? 0 : Math.max(0, Math.min(pages.size() - 1, prevUserPage)) + off;
         indicator.setHasDiscoverPage(off == 1);
         indicator.setPageCount(pages.size() + off);
         indicator.setDefaultPage(safeDefaultPage() + off);
@@ -1255,19 +1286,27 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private void moveItemByStep(LauncherItem item, int direction) {
         int foundPage = -1, foundSlot = -1;
         for (int p = 0; p < pages.size(); p++) {
-            int idx = pages.get(p).indexOf(item);
-            if (idx >= 0) { foundPage = p; foundSlot = idx; break; }
+            List<LauncherItem> list = pages.get(p);
+            for (int i = 0; i < list.size(); i++) {
+                if (item.id.equals(list.get(i).id)) {
+                    foundPage = p;
+                    foundSlot = i;
+                    break;
+                }
+            }
+            if (foundPage >= 0) break;
         }
         if (foundPage < 0) return;
         List<LauncherItem> curList = pages.get(foundPage);
+        LauncherItem moving = curList.get(foundSlot);
         int targetSlot = foundSlot + direction;
 
         if (targetSlot >= 0 && targetSlot < curList.size()) {
             curList.remove(foundSlot);
-            curList.add(targetSlot, item);
+            curList.add(targetSlot, moving);
             sfx.playDrop();
             repo.saveWorkspaceLayout(pages);
-            rebuildWorkspaceUI();
+            rebuildWorkspaceUI(foundPage);
             return;
         }
         // Move across pages seamlessly if at start/end of current page
@@ -1275,12 +1314,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         if (targetPage >= 0 && targetPage < pages.size()) {
             curList.remove(foundSlot);
             List<LauncherItem> dstList = pages.get(targetPage);
-            if (direction < 0) dstList.add(item);
-            else dstList.add(0, item);
+            if (direction < 0) dstList.add(moving);
+            else dstList.add(0, moving);
             sfx.playDrop();
             repo.saveWorkspaceLayout(pages);
-            rebuildWorkspaceUI();
-            snapToUserPage(targetPage);
+            rebuildWorkspaceUI(targetPage);
         }
     }
 
@@ -1414,9 +1452,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private void addNewHomePage() {
         pages.add(new ArrayList<>());
         repo.saveWorkspaceLayout(pages);
-        rebuildWorkspaceUI();
         int newIdx = pages.size() - 1;
-        snapToUserPage(newIdx);
+        rebuildWorkspaceUI(newIdx);
         refreshPageOverview();
         Toast.makeText(this, "Added empty Page " + (newIdx + 1), Toast.LENGTH_SHORT).show();
     }
@@ -1449,58 +1486,136 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         saveWidgets();
         repo.saveWorkspaceLayout(pages);
-        rebuildWorkspaceUI();
+        rebuildWorkspaceUI(Math.min(pageIndex, pages.size() - 1));
         refreshPageOverview();
         Toast.makeText(this, "Page " + (pageIndex + 1) + " deleted", Toast.LENGTH_SHORT).show();
     }
 
     private void moveItemToPage(LauncherItem item, int targetPage) {
-        if (targetPage < 0 || targetPage >= pages.size()) return;
+        if (item == null || targetPage < 0 || targetPage >= pages.size()) return;
         removeWorkspaceItem(item);
-        pages.get(targetPage).add(item);
+        // Ensure no duplicate remains on targetPage
+        List<LauncherItem> dst = pages.get(targetPage);
+        dst.removeIf(existing -> item.id.equals(existing.id));
+        dst.add(item);
         sfx.playDrop();
         repo.saveWorkspaceLayout(pages);
-        rebuildWorkspaceUI();
-        snapToUserPage(targetPage);
+        rebuildWorkspaceUI(targetPage);
         Toast.makeText(this, "Moved " + item.title + " to Page " + (targetPage + 1), Toast.LENGTH_SHORT).show();
     }
 
     private int addItemToPageOrNext(LauncherItem item, int preferredPage) {
         if (pages.isEmpty()) pages.add(new ArrayList<>());
-        int start = Math.max(0, Math.min(pages.size() - 1, preferredPage));
-        int[] wCounts = countWidgetsPerPage();
-        int maxStart = (wCounts[start] > 0) ? PAGE0_APP_SLOTS : PAGE_N_APP_SLOTS;
-        if (pages.get(start).size() < maxStart) {
-            pages.get(start).add(item);
-            return start;
-        }
+        // If already present on any page, jump straight to it rather than creating hidden duplicates
         for (int p = 0; p < pages.size(); p++) {
-            int max = (wCounts[p] > 0) ? PAGE0_APP_SLOTS : PAGE_N_APP_SLOTS;
-            if (pages.get(p).size() < max) {
-                pages.get(p).add(item);
-                return p;
+            for (LauncherItem existing : pages.get(p)) {
+                if (item.id.equals(existing.id)) {
+                    return p;
+                }
             }
         }
-        List<LauncherItem> np = new ArrayList<>();
-        np.add(item);
-        pages.add(np);
-        return pages.size() - 1;
+        int target = Math.max(0, Math.min(pages.size() - 1, preferredPage));
+        pages.get(target).add(item);
+        return target;
     }
 
     private void removeWorkspaceItem(LauncherItem target) {
-        for (List<LauncherItem> page : pages) if (page.remove(target)) return;
+        if (target == null) return;
+        for (List<LauncherItem> page : pages) {
+            page.removeIf(existing -> existing == target || target.id.equals(existing.id));
+        }
     }
 
     private void replaceWorkspaceItem(LauncherItem oldItem, LauncherItem newItem) {
         for (List<LauncherItem> page : pages) {
-            int idx = page.indexOf(oldItem);
-            if (idx >= 0) { page.set(idx, newItem); return; }
+            for (int i = 0; i < page.size(); i++) {
+                if (page.get(i) == oldItem || oldItem.id.equals(page.get(i).id)) {
+                    page.set(i, newItem);
+                    return;
+                }
+            }
+        }
+    }
+
+    private void pickGalleryWallpaperDirect() {
+        Intent[] candidates = new Intent[] {
+                new Intent(Intent.ACTION_PICK)
+                        .setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*"),
+                new Intent(Intent.ACTION_PICK).setType("image/*"),
+                new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),
+                new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        };
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                Intent photoPicker = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                        .setType("image/*");
+                startActivityForResult(photoPicker, REQ_PICK_WALLPAPER_DIRECT);
+                return;
+            } catch (Exception ignored) {}
+        }
+        for (Intent intent : candidates) {
+            try {
+                startActivityForResult(intent, REQ_PICK_WALLPAPER_DIRECT);
+                return;
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, "No gallery app found on this device", Toast.LENGTH_SHORT).show();
+    }
+
+    private void applyPickedWallpaperUri(Uri uri) {
+        if (uri == null) return;
+        try {
+            java.io.File outFile = new java.io.File(getFilesDir(), "custom_wallpaper.jpg");
+            java.io.File tmpFile = new java.io.File(getFilesDir(), "custom_wallpaper.tmp");
+            long copied = 0L;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(tmpFile)) {
+                if (in == null) throw new java.io.IOException("Unable to open selected image");
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    copied += n;
+                }
+            }
+            if (copied <= 0L) {
+                tmpFile.delete();
+                throw new java.io.IOException("Selected image is empty");
+            }
+            if (outFile.exists()) outFile.delete();
+            if (!tmpFile.renameTo(outFile)) {
+                throw new java.io.IOException("Could not save wallpaper file");
+            }
+            tm.setCustomWallpaperPath(outFile.getAbsolutePath());
+            com.nextlauncher3d.perf.PerformanceEngine.get().clearCaches();
+            wallpaperView.applyThemeManager(tm);
+
+            new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                    .setTitle("Wallpaper Set on Home")
+                    .setMessage("Wallpaper applied to Next Launcher 3D! Also set it as your phone's System Home Screen wallpaper?")
+                    .setPositiveButton("Set System Too", (d, w) -> {
+                        try (java.io.FileInputStream fis = new java.io.FileInputStream(outFile)) {
+                            android.app.WallpaperManager.getInstance(this).setStream(fis);
+                            Toast.makeText(this, "System Home Wallpaper updated!", Toast.LENGTH_SHORT).show();
+                        } catch (Exception e) {
+                            Toast.makeText(this, "Launcher wallpaper updated (System denied)", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton("Home Only", (d, w) ->
+                            Toast.makeText(this, "Home Wallpaper updated!", Toast.LENGTH_SHORT).show())
+                    .show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Failed to load wallpaper: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_WALLPAPER_DIRECT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            applyPickedWallpaperUri(data.getData());
+            return;
+        }
         if (requestCode == REQ_SETTINGS) {
             int[] close = tm.getCloseAnimRes();
             overridePendingTransition(close[0], close[1]);

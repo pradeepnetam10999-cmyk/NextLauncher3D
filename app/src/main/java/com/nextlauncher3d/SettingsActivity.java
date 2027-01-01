@@ -778,16 +778,28 @@ public class SettingsActivity extends Activity {
     }
 
     private void pickGalleryWallpaper() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("image/*");
-            startActivityForResult(intent, REQ_PICK_WALLPAPER);
-        } catch (Exception e) {
-            Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
-            fallback.setType("image/*");
-            startActivityForResult(fallback, REQ_PICK_WALLPAPER);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            try {
+                Intent photoPicker = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                        .setType("image/*");
+                startActivityForResult(photoPicker, REQ_PICK_WALLPAPER);
+                return;
+            } catch (Exception ignored) {}
         }
+        Intent[] candidates = new Intent[] {
+                new Intent(Intent.ACTION_PICK)
+                        .setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*"),
+                new Intent(Intent.ACTION_PICK).setType("image/*"),
+                new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),
+                new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        };
+        for (Intent intent : candidates) {
+            try {
+                startActivityForResult(intent, REQ_PICK_WALLPAPER);
+                return;
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, "No gallery app found on this device", Toast.LENGTH_SHORT).show();
     }
 
     private void applyActiveThemeAsSystemWallpaper() {
