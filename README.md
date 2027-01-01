@@ -1,17 +1,27 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v12.0.0 — Fixes & Rich Previews)
+# Next Launcher 3D (v13.0.0 — Fast Widget Picker & Live Discover Feed)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v12.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v12.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v12.0.apk)**
+## 📥 Download Latest APK (v13.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v13.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v13.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's New & Fixed in v12.0.0
+## ✨ What's New & Fixed in v13.0.0
+1. **Widget Picker Opens Instantly With Crash-Proof Previews**
+   - Fixed the widget picker freezing/failing to open due to synchronous `AppWidgetManager` loading and raw `createPackageContext` + `LayoutInflater.inflate(previewLayout)` on the UI thread.
+   - Now opens **immediately** with live built-in previews, a **Search bar**, background-loaded downsampled `previewImage` bitmaps, safe offscreen `RemoteViews` snapshots for Android 12+ `previewLayout`, and styled `cols×rows` grid-wireframe previews when a provider lacks an image.
+   - Added `APPWIDGET_UPDATE` intent inside `<queries>` in `AndroidManifest.xml` so Android 11–15 lists all installed widget providers, and sized placed system widgets dynamically from `minHeight`.
+2. **Real Live Discover Feed on `-1` Page**
+   - Replaced the bare `https://www.google.com/?igu=1` search iframe box with a **native Google Discover-style photo card feed** (Times of India + Google News India RSS fallback across 7 categories with async hero images, publisher badges, relative time, summaries, and Share/Read actions).
+   - Updated the Web tab to **`https://news.google.com/?hl=en-IN&gl=IN&ceid=IN:en`** (removed broken deprecated `FORCE_DARK_AUTO`).
+   - Added a **1-tap `G` button / Open G App shortcut** for your signed-in official Google App Discover *(Note: Google blocked third-party launchers — including Nova, Lawnchair & Smart Launcher — from embedding the native `WINDOW_OVERLAY` Discover feed as of Dec 2026)*.
+
+## ✨ Previous: v12.0.0
 1. **Home Page Move & App Drawer Add-to-Home Bug Fixed**
    - Removed silent `maxSlots` truncation (`8` with widget / `12` without) — all page items now render inside a vertical `ScrollView` so moved or added apps never disappear!
    - Added `rebuildWorkspaceUI(int forceTargetUserPage)` to jump directly to the target page without race conditions, match items by `item.id` instead of object reference, prevent duplicates, and close the App Drawer smoothly on Add-to-Home.

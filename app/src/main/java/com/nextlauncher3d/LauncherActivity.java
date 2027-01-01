@@ -421,7 +421,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         longPressSheet = new HomeLongPressSheet(this);
         longPressSheet.setListener(new HomeLongPressSheet.Listener() {
             @Override public void onPages() { openPageOverview(); }
-            @Override public void onAddWidget() { widgetPicker.open(); }
+            @Override public void onAddWidget() { openWidgetPickerSafely(); }
             @Override public void onWallpaper() { pickGalleryWallpaperDirect(); }
             @Override public void onSettings() { openSettings(); }
         });
@@ -433,8 +433,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 int targetPage = currentUserPage();
                 widgetEntries.add(new WidgetEntry(type, -1, targetPage));
                 saveWidgets();
-                rebuildWorkspaceUI();
-                snapToUserPage(targetPage);
+                rebuildWorkspaceUI(targetPage);
                 Toast.makeText(LauncherActivity.this, "Widget added to Page " + (targetPage + 1) + "! Long-press to remove.", Toast.LENGTH_SHORT).show();
             }
             @Override public void onSystemWidgetSelected(AppWidgetProviderInfo info) {
@@ -551,6 +550,19 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         return r;
     }
 
+    private void openWidgetPickerSafely() {
+        try {
+            if (widgetPicker == null) {
+                Toast.makeText(this, "Widget picker unavailable", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            widgetPicker.bringToFront();
+            widgetPicker.open();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Unable to open Widgets: " + t.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void bindOrConfigureWidget(AppWidgetProviderInfo info) {
         try {
             int widgetId = appWidgetHost.allocateAppWidgetId();
@@ -581,7 +593,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         int targetPage = currentUserPage();
         widgetEntries.add(new WidgetEntry("system", widgetId, targetPage));
         saveWidgets();
-        rebuildWorkspaceUI();
+        rebuildWorkspaceUI(targetPage);
         Toast.makeText(this, "Widget added to Page " + (targetPage + 1) + "! Long-press to remove.", Toast.LENGTH_SHORT).show();
     }
 
@@ -905,11 +917,23 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                         confirmRemoveWidget(wIdx, entry);
                         return true;
                     });
+                    int widgetH;
+                    if (WidgetPickerOverlayView.BUILTIN_CLOCK.equals(entry.type)) {
+                        widgetH = dp(164);
+                    } else if ("system".equals(entry.type)) {
+                        int minH = dp(120);
+                        try {
+                            AppWidgetProviderInfo wInfo = appWidgetManager.getAppWidgetInfo(entry.appWidgetId);
+                            if (wInfo != null && wInfo.minHeight > 0) {
+                                minH = Math.max(dp(84), Math.min(dp(320), wInfo.minHeight + dp(16)));
+                            }
+                        } catch (Throwable ignored) {}
+                        widgetH = minH;
+                    } else {
+                        widgetH = LinearLayout.LayoutParams.WRAP_CONTENT;
+                    }
                     LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            WidgetPickerOverlayView.BUILTIN_CLOCK.equals(entry.type)
-                                    ? dp(164)
-                                    : (entry.type.equals("system") ? dp(110) : LinearLayout.LayoutParams.WRAP_CONTENT));
+                            LinearLayout.LayoutParams.MATCH_PARENT, widgetH);
                     wLp.bottomMargin = dp(8);
                     pageRoot.addView(wView, wLp);
                 }
@@ -1633,7 +1657,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             if (data != null && data.getBooleanExtra(SettingsActivity.EXTRA_OPEN_PAGES, false)) {
                 pager.postDelayed(this::openPageOverview, 220L);
             } else if (data != null && data.getBooleanExtra(SettingsActivity.EXTRA_OPEN_WIDGETS, false)) {
-                pager.postDelayed(() -> widgetPicker.open(), 220L);
+                pager.postDelayed(this::openWidgetPickerSafely, 220L);
             }
         } else if (requestCode == REQ_BIND_WIDGET && data != null) {
             int wid = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
@@ -1648,7 +1672,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 int targetPage = currentUserPage();
                 widgetEntries.add(new WidgetEntry("system", wid, targetPage));
                 saveWidgets();
-                rebuildWorkspaceUI();
+                rebuildWorkspaceUI(targetPage);
             } else if (wid >= 0) {
                 appWidgetHost.deleteAppWidgetId(wid);
             }
