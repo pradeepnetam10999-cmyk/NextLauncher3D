@@ -41,9 +41,19 @@ public class ThemeManager {
     private static final String KEY_HIDE_SYS_STATUS = "hide_system_status_bar_v7";
     private static final String KEY_DISCOVER_PAGE = "discover_page_enabled";
     private static final String KEY_SHADE_ZONE = "shade_trigger_zone";
-    private static final String KEY_SHADE_HEIGHT_DP = "shade_trigger_height_dp";
+    private static final String KEY_SHADE_HEIGHT_DP = "shade_trigger_height_dp_v11";
     private static final String KEY_SHADE_EDGE_LINE = "shade_show_edge_line";
     private static final String KEY_SHADE_BOOT = "shade_auto_start_boot";
+    private static final String KEY_HOME_MODE = "launcher_home_mode_v11";
+    private static final String KEY_RECENT_APPS = "recent_apps_json_v11";
+    private static final String KEY_DRAWER_GROUPS = "drawer_groups_json_v11";
+
+    public static final int HOME_MODE_DRAWER = 0;       // With App Drawer (+ Recent Apps & Drawer Groups)
+    public static final int HOME_MODE_ALL_ON_HOME = 1;  // No App Drawer (All apps smart-grouped on Home)
+    public static final String[] HOME_MODE_NAMES = {
+            "With App Drawer (Recents + Groups)",
+            "No App Drawer (Smart Grouped Home)"
+    };
 
     public static final int SHADE_ZONE_FULL = 0;
     public static final int SHADE_ZONE_CENTER = 1;
@@ -243,14 +253,23 @@ public class ThemeManager {
     public int getShadeTriggerZone() { return prefs.getInt(KEY_SHADE_ZONE, SHADE_ZONE_FULL); }
     public void setShadeTriggerZone(int zone) { prefs.edit().putInt(KEY_SHADE_ZONE, Math.max(0, Math.min(3, zone))).apply(); }
 
-    public int getShadeTriggerHeightDp() { return prefs.getInt(KEY_SHADE_HEIGHT_DP, 18); }
-    public void setShadeTriggerHeightDp(int dpVal) { prefs.edit().putInt(KEY_SHADE_HEIGHT_DP, Math.max(10, Math.min(32, dpVal))).apply(); }
+    public int getShadeTriggerHeightDp() { return prefs.getInt(KEY_SHADE_HEIGHT_DP, 34); }
+    public void setShadeTriggerHeightDp(int dpVal) { prefs.edit().putInt(KEY_SHADE_HEIGHT_DP, Math.max(16, Math.min(52, dpVal))).apply(); }
 
     public boolean isShadeEdgeLineVisible() { return prefs.getBoolean(KEY_SHADE_EDGE_LINE, false); }
     public void setShadeEdgeLineVisible(boolean on) { prefs.edit().putBoolean(KEY_SHADE_EDGE_LINE, on).apply(); }
 
     public boolean isShadeAutoStartBoot() { return prefs.getBoolean(KEY_SHADE_BOOT, true); }
     public void setShadeAutoStartBoot(boolean on) { prefs.edit().putBoolean(KEY_SHADE_BOOT, on).apply(); }
+
+    public int getHomeMode() { return prefs.getInt(KEY_HOME_MODE, HOME_MODE_DRAWER); }
+    public void setHomeMode(int mode) { prefs.edit().putInt(KEY_HOME_MODE, Math.max(0, Math.min(1, mode))).apply(); }
+
+    public String getRecentAppsJson() { return prefs.getString(KEY_RECENT_APPS, null); }
+    public void setRecentAppsJson(String json) { prefs.edit().putString(KEY_RECENT_APPS, json).apply(); }
+
+    public String getDrawerGroupsJson() { return prefs.getString(KEY_DRAWER_GROUPS, null); }
+    public void setDrawerGroupsJson(String json) { prefs.edit().putString(KEY_DRAWER_GROUPS, json).apply(); }
 
     public int[] getOpenAnimRes() {
         switch (getAppAnimStyle()) {

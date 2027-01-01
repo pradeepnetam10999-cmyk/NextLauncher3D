@@ -171,6 +171,81 @@ public class AppRepository {
         }
     }
 
+    /**
+     * Organizes all installed apps into neat category folders for "No App Drawer" mode:
+     * Page 1 stays completely empty (clean default Home), and Page 2+ holds smart folders!
+     */
+    public List<List<LauncherItem>> buildSmartGroupedPages(List<LauncherItem> allApps) {
+        Map<String, List<LauncherItem>> buckets = new java.util.LinkedHashMap<>();
+        buckets.put("Google", new ArrayList<>());
+        buckets.put("Social & Chat", new ArrayList<>());
+        buckets.put("Media & Fun", new ArrayList<>());
+        buckets.put("Shopping & Pay", new ArrayList<>());
+        buckets.put("Tools & Work", new ArrayList<>());
+        buckets.put("System", new ArrayList<>());
+        List<LauncherItem> singles = new ArrayList<>();
+
+        for (LauncherItem app : allApps) {
+            String k = (app.packageName + " " + app.title).toLowerCase();
+            if (k.contains("com.google.") || k.contains("gmail") || k.contains("chrome") || k.contains("maps") || k.contains("drive")) {
+                buckets.get("Google").add(app);
+            } else if (k.contains("whatsapp") || k.contains("instagram") || k.contains("facebook") || k.contains("telegram")
+                    || k.contains("snapchat") || k.contains("twitter") || k.contains("x.") || k.contains("messenger")
+                    || k.contains("discord") || k.contains("chat") || k.contains("linkedin")) {
+                buckets.get("Social & Chat").add(app);
+            } else if (k.contains("youtube") || k.contains("netflix") || k.contains("spotify") || k.contains("music")
+                    || k.contains("video") || k.contains("player") || k.contains("gallery") || k.contains("photos")
+                    || k.contains("camera") || k.contains("hotstar") || k.contains("prime")) {
+                buckets.get("Media & Fun").add(app);
+            } else if (k.contains("paytm") || k.contains("phonepe") || k.contains("gpay") || k.contains("amazon")
+                    || k.contains("flipkart") || k.contains("myntra") || k.contains("swiggy") || k.contains("zomato")
+                    || k.contains("bank") || k.contains("upi") || k.contains("wallet")) {
+                buckets.get("Shopping & Pay").add(app);
+            } else if (k.contains("calc") || k.contains("clock") || k.contains("calendar") || k.contains("note")
+                    || k.contains("file") || k.contains("pdf") || k.contains("office") || k.contains("doc")
+                    || k.contains("scan") || k.contains("recorder") || k.contains("translate")) {
+                buckets.get("Tools & Work").add(app);
+            } else if (app.isSystemApp) {
+                buckets.get("System").add(app);
+            } else {
+                singles.add(app);
+            }
+        }
+
+        List<LauncherItem> combined = new ArrayList<>();
+        int fIdx = 0;
+        for (Map.Entry<String, List<LauncherItem>> e : buckets.entrySet()) {
+            List<LauncherItem> list = e.getValue();
+            if (list.isEmpty()) continue;
+            if (list.size() == 1) {
+                combined.add(list.get(0));
+            } else {
+                combined.add(LauncherItem.createFolder(
+                        "grp_" + fIdx + "_" + e.getKey().replaceAll("\\W+", ""),
+                        e.getKey(), 1, fIdx, new ArrayList<>(list)));
+                fIdx++;
+            }
+        }
+        combined.addAll(singles);
+
+        List<List<LauncherItem>> result = new ArrayList<>();
+        result.add(new ArrayList<>()); // Page 1: clean empty default Home!
+        if (combined.isEmpty()) {
+            result.add(new ArrayList<>());
+            return result;
+        }
+        int idx = 0;
+        while (idx < combined.size()) {
+            List<LauncherItem> page = new ArrayList<>();
+            int max = (result.size() == 1) ? 8 : 12; // Room for Clock HUD on Page 2
+            while (page.size() < max && idx < combined.size()) {
+                page.add(combined.get(idx++));
+            }
+            result.add(page);
+        }
+        return result;
+    }
+
     public void clearSavedLayout() {
         prefs.edit().remove(KEY_LAYOUT_JSON).apply();
     }

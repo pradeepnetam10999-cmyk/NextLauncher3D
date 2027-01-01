@@ -169,6 +169,21 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         }
     };
 
+    private final BroadcastReceiver packageChangeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getData() == null) return;
+            String pkg = intent.getData().getSchemeSpecificPart();
+            String action = intent.getAction();
+            boolean replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
+            if ((Intent.ACTION_PACKAGE_REMOVED.equals(action) || Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action)) && !replacing) {
+                pruneRemovedPackage(pkg);
+            } else if (Intent.ACTION_PACKAGE_ADDED.equals(action) || Intent.ACTION_PACKAGE_REPLACED.equals(action)) {
+                syncInstalledAppsLive();
+            }
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -328,9 +343,14 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                     sfx.playTap();
                     openDialer();
                 } else if (slotIndex == 2) {
-                    sfx.playDrawer();
-                    if (appDrawer.isOpen()) appDrawer.close();
-                    else appDrawer.open(false, rectOf(morphDock.getTabView(2)));
+                    if (tm.getHomeMode() == ThemeManager.HOME_MODE_ALL_ON_HOME) {
+                        sfx.playTap();
+                        openPageOverview();
+                    } else {
+                        sfx.playDrawer();
+                        if (appDrawer.isOpen()) appDrawer.close();
+                        else appDrawer.open(false, rectOf(morphDock.getTabView(2)));
+                    }
                 } else if (slotIndex == 3) {
                     sfx.playDrawer();
                     appDrawer.open(true, rectOf(morphDock.getTabView(3)));
@@ -496,6 +516,20 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         setContentView(root);
         applyThemeAndPerfSettings();
         loadAppsAndBuildWorkspace(false);
+
+        try {
+            IntentFilter pkgFilter = new IntentFilter();
+            pkgFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
+            pkgFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+            pkgFilter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
+            pkgFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+            pkgFilter.addDataScheme("package");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(packageChangeReceiver, pkgFilter, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(packageChangeReceiver, pkgFilter);
+            }
+        } catch (Exception ignored) {}
     }
 
     private void openSettings() {
@@ -560,6 +594,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         indicator.setAccentColor(accent);
         indicator.setHasDiscoverPage(tm.isDiscoverPageEnabled());
         indicator.setDefaultPage(safeDefaultPage() + discoverOffset());
+        morphDock.setDrawerModeEnabled(tm.getHomeMode() == ThemeManager.HOME_MODE_DRAWER);
         morphDock.applyConfig(accent, tm.getDockStyle(), tm.getDockGlassAlpha(), tm.getDockRadiusDp());
         pager.setTransitionMode(tm.getTransitionMode());
         folderOverlay.applyTheme(accent, sec, tm.getIconShape());
@@ -669,10 +704,19 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         List<List<LauncherItem>> saved = forceReset ? null : repo.loadWorkspaceLayout(allApps);
         if (saved != null && !saved.isEmpty()) {
             pages.addAll(saved);
+        } else if (tm.getHomeMode() == ThemeManager.HOME_MODE_ALL_ON_HOME) {
+            // No App Drawer Mode: neatly group ALL installed apps into category folders on Page 2+
+            // while keeping Page 1 as a clean empty Default Home!
+            pages.addAll(repo.buildSmartGroupedPages(allApps));
+            tm.setDefaultHomePage(0);
+            repo.saveWorkspaceLayout(pages);
+            widgetEntries.clear();
+            widgetEntries.add(new WidgetEntry(WidgetPickerOverlayView.BUILTIN_CLOCK, -1, 1));
+            saveWidgets();
         } else {
-            // Clean 2-page starter layout:
-            // Page 1 (index 0, Default Home): 100% EMPTY clean canvas for your wallpaper!
-            // Page 2 (index 1): Removable Orbital Clock HUD widget + 4 starter apps (all freely movable/removable!)
+            // Standard Mode (With App Drawer):
+            // Page 1 (Default Home): 100% EMPTY clean canvas for your wallpaper!
+            // Page 2: Removable Orbital Clock HUD widget + 4 starter apps
             List<LauncherItem> page0 = new ArrayList<>();
             List<LauncherItem> page1 = new ArrayList<>();
             for (int i = 0; i < Math.min(4, allApps.size()); i++) {
@@ -683,7 +727,6 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             tm.setDefaultHomePage(0);
             repo.saveWorkspaceLayout(pages);
 
-            // Seed the removable Clock HUD widget on Page 2 (index 1) on fresh/reset install
             widgetEntries.clear();
             widgetEntries.add(new WidgetEntry(WidgetPickerOverlayView.BUILTIN_CLOCK, -1, 1));
             saveWidgets();
@@ -705,6 +748,85 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             pager.jumpToPage(rawTarget);
             indicator.setPosition(rawTarget);
         }
+    }
+
+    private void pruneRemovedPackage(String removedPkg) {
+        if (removedPkg == null || removedPkg.isEmpty()) return;
+        runOnUiThread(() -> {
+            allApps.removeIf(it -> removedPkg.equals(it.packageName));
+            boolean layoutChanged = false;
+            for (List<LauncherItem> page : pages) {
+                for (int i = page.size() - 1; i >= 0; i--) {
+                    LauncherItem it = page.get(i);
+                    if (it.isFolder()) {
+                        if (it.children.removeIf(c -> removedPkg.equals(c.packageName))) {
+                            layoutChanged = true;
+                            if (it.children.size() == 1) page.set(i, it.children.get(0));
+                            else if (it.children.isEmpty()) page.remove(i);
+                        }
+                    } else if (removedPkg.equals(it.packageName)) {
+                        page.remove(i);
+                        layoutChanged = true;
+                    }
+                }
+            }
+            // Clear from any custom Dock slot
+            for (int s = 0; s < 5; s++) {
+                String slotId = tm.getDockSlotAppId(s);
+                if (slotId != null && slotId.startsWith(removedPkg + "/")) {
+                    tm.setDockSlotAppId(s, null);
+                }
+            }
+            com.nextlauncher3d.perf.PerformanceEngine.get().clearCaches();
+            appDrawer.setApps(allApps);
+            applyDockCustomApps();
+            if (layoutChanged) repo.saveWorkspaceLayout(pages);
+            rebuildWorkspaceUI();
+        });
+    }
+
+    private void syncInstalledAppsLive() {
+        runOnUiThread(() -> {
+            List<LauncherItem> fresh = repo.loadInstalledApps();
+            java.util.Set<String> validIds = new java.util.HashSet<>();
+            for (LauncherItem it : fresh) validIds.add(it.id);
+
+            boolean changedCount = (fresh.size() != allApps.size());
+            boolean layoutChanged = false;
+            for (List<LauncherItem> page : pages) {
+                for (int i = page.size() - 1; i >= 0; i--) {
+                    LauncherItem it = page.get(i);
+                    if (it.isFolder()) {
+                        if (it.children.removeIf(c -> !validIds.contains(c.id))) {
+                            layoutChanged = true;
+                            if (it.children.size() == 1) page.set(i, it.children.get(0));
+                            else if (it.children.isEmpty()) page.remove(i);
+                        }
+                    } else if (!validIds.contains(it.id)) {
+                        page.remove(i);
+                        layoutChanged = true;
+                    }
+                }
+            }
+            // Clear any dead Dock slot
+            for (int s = 0; s < 5; s++) {
+                String slotId = tm.getDockSlotAppId(s);
+                if (slotId != null && !validIds.contains(slotId)) {
+                    tm.setDockSlotAppId(s, null);
+                    changedCount = true;
+                }
+            }
+
+            if (changedCount || layoutChanged) {
+                allApps.clear();
+                allApps.addAll(fresh);
+                com.nextlauncher3d.perf.PerformanceEngine.get().clearCaches();
+                appDrawer.setApps(allApps);
+                applyDockCustomApps();
+                if (layoutChanged) repo.saveWorkspaceLayout(pages);
+                rebuildWorkspaceUI();
+            }
+        });
     }
 
     private void applyDockCustomApps() {
@@ -970,6 +1092,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastLaunchTapMs < 260L) return;
         lastLaunchTapMs = now;
+        if (appDrawer != null) appDrawer.recordRecentApp(item);
 
         sfx.playTap();
         Rect srcRect = rectOf(sourceView);
@@ -1382,7 +1505,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             int[] close = tm.getCloseAnimRes();
             overridePendingTransition(close[0], close[1]);
             morphDock.selectTab(0, true);
-            if (data != null && data.getBooleanExtra(SettingsActivity.EXTRA_RESET_LAYOUT, false)) {
+            if (data != null && (data.getBooleanExtra(SettingsActivity.EXTRA_RESET_LAYOUT, false)
+                    || data.getBooleanExtra(SettingsActivity.EXTRA_MODE_CHANGED, false))) {
                 repo.clearSavedLayout();
                 widgetEntries.clear();
                 saveWidgets();
@@ -1448,8 +1572,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         if (allApps.isEmpty()) {
             try { loadAppsAndBuildWorkspace(false); } catch (Exception ignored) {}
         } else {
+            syncInstalledAppsLive();
             applyDockCustomApps();
         }
+        if (discoverPage != null) discoverPage.onResume();
         if (clockWidget != null) clockWidget.setTicking(true);
         for (ClockWidgetView cw : activeClockWidgets) cw.setTicking(true);
         if (liveSceneView != null) liveSceneView.setActive(true);
@@ -1478,6 +1604,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     @Override
     protected void onPause() {
         isActivityPaused = true;
+        if (discoverPage != null) discoverPage.onPause();
         if (sensorManager != null) {
             try { sensorManager.unregisterListener(this); } catch (Exception ignored) {}
         }
@@ -1490,6 +1617,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     @Override
     protected void onDestroy() {
+        try { unregisterReceiver(packageChangeReceiver); } catch (Exception ignored) {}
         if (discoverPage != null) discoverPage.shutdown();
         if (sfx != null) sfx.release();
         super.onDestroy();
@@ -1497,7 +1625,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        // ONLY intercept Windows Shade pull-down when the finger STARTS in the very top strip!
+        // Intercept Windows Shade pull-down directly from the status bar (signal/battery/clock row)!
         // Normal taps & gestures on app icons, widgets, and dock buttons pass through 100% untouched.
         if (tm != null && tm.isWindowsShadeEnabled()
                 && windowsShade != null && !windowsShade.isOpen()
@@ -1505,7 +1633,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 && !widgetPicker.isOpen() && !dockAppPicker.isOpen()
                 && !longPressSheet.isOpen() && !appActionMenu.isOpen()
                 && (pageOverview == null || !pageOverview.isOpen()) && !isEditMode) {
-            int topStripLimit = Math.max(dp(44), liveTopInset + dp(40));
+            int topStripLimit = Math.max(getStatusBarHeight() + dp(52), liveTopInset + dp(52));
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     pullDownX = ev.getRawX();
@@ -1525,7 +1653,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                         if (pullVelocity != null) pullVelocity.addMovement(ev);
                         float dx = Math.abs(ev.getRawX() - pullDownX);
                         float dy = ev.getRawY() - pullDownY;
-                        if (!pullingShade && dy > dp(24) && dy > dx * 1.8f) {
+                        if (!pullingShade && dy > dp(18) && dy > dx * 1.4f) {
                             pullingShade = true;
                             windowsShade.beginPullDrag();
                             MotionEvent cancel = MotionEvent.obtain(ev);
@@ -1575,6 +1703,9 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         else if (folderOverlay.isOpen()) folderOverlay.close();
         else if (appDrawer.isOpen()) appDrawer.close();
         else if (isEditMode) setEditMode(false);
+        else if (discoverOffset() == 1 && pager.getCurrentPage() == 0 && discoverPage != null && discoverPage.handleBackInsideDiscover()) {
+            // Navigated back inside Live Google Discover WebView
+        }
         else snapToUserPage(safeDefaultPage());
     }
 

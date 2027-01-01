@@ -146,6 +146,15 @@ public class MorphDockView extends FrameLayout {
     public void setListener(Listener listener) { this.listener = listener; }
     public View getTabView(int index) { return (index >= 0 && index < tabs.length) ? tabs[index] : this; }
 
+    private boolean drawerModeEnabled = true;
+
+    public void setDrawerModeEnabled(boolean enabled) {
+        if (this.drawerModeEnabled == enabled) return;
+        this.drawerModeEnabled = enabled;
+        rebuildSlotIcons();
+        updateTabVisuals(false);
+    }
+
     public void setCustomItems(LauncherItem[] items) {
         for (int i = 0; i < TAB_COUNT; i++) {
             customItems[i] = (items != null && i < items.length) ? items[i] : null;
@@ -164,12 +173,21 @@ public class MorphDockView extends FrameLayout {
                 iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 holder.addView(iv, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
                 labels[i].setText(customItems[i].title);
-            } else if (i == 2) {
+            } else if (i == 2 && drawerModeEnabled) {
                 ImageView orbImg = new ImageView(getContext());
                 orbImg.setImageResource(R.drawable.ic_orb_3d);
                 orbImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 holder.addView(orbImg, new FrameLayout.LayoutParams(dp(39), dp(39), Gravity.CENTER));
                 labels[i].setText(DEFAULT_NAMES[i]);
+            } else if (i == 2) {
+                TextView tv = new TextView(getContext());
+                tv.setText("⊞");
+                tv.setTextSize(21f);
+                tv.setGravity(Gravity.CENTER);
+                tv.setTextColor(Color.WHITE);
+                tv.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
+                holder.addView(tv, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
+                labels[i].setText("Pages");
             } else {
                 TextView tv = new TextView(getContext());
                 tv.setText(DEFAULT_GLYPHS[i]);

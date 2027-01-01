@@ -44,6 +44,7 @@ public class SettingsActivity extends Activity {
     public static final String EXTRA_RESET_LAYOUT = "extra_reset_layout";
     public static final String EXTRA_OPEN_WIDGETS = "extra_open_widgets";
     public static final String EXTRA_OPEN_PAGES = "extra_open_pages";
+    public static final String EXTRA_MODE_CHANGED = "extra_mode_changed";
     private static final int REQ_PICK_WALLPAPER = 4001;
 
     private ThemeManager tm;
@@ -302,6 +303,36 @@ public class SettingsActivity extends Activity {
             setResult(RESULT_OK);
             Toast.makeText(this, checked ? "-1 Discover Page enabled!" : "-1 Discover Page hidden", Toast.LENGTH_SHORT).show();
         });
+
+        TextView modeLbl = new TextView(this);
+        modeLbl.setText("Home Screen Mode:");
+        modeLbl.setTextColor(Color.parseColor("#B5CEE6"));
+        modeLbl.setTextSize(11.5f);
+        modeLbl.setPadding(dp(4), dp(8), dp(4), dp(4));
+        wCard.addView(modeLbl);
+
+        int curHomeMode = tm.getHomeMode();
+        for (int i = 0; i < ThemeManager.HOME_MODE_NAMES.length; i++) {
+            final int hm = i;
+            TextView mChip = makeChoiceChip((hm == curHomeMode ? "●  " : "○  ") + ThemeManager.HOME_MODE_NAMES[i], hm == curHomeMode);
+            mChip.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            mChip.setPadding(dp(12), dp(10), dp(12), dp(10));
+            mChip.setOnClickListener(v -> {
+                if (hm == tm.getHomeMode()) return;
+                tm.setHomeMode(hm);
+                Intent data = new Intent();
+                data.putExtra(EXTRA_MODE_CHANGED, true);
+                setResult(RESULT_OK, data);
+                Toast.makeText(this, hm == ThemeManager.HOME_MODE_ALL_ON_HOME
+                        ? "Switched to No App Drawer (Smart Grouped Home)!"
+                        : "Switched to App Drawer Mode (Recents + Groups)!", Toast.LENGTH_SHORT).show();
+                renderAllSections();
+            });
+            LinearLayout.LayoutParams mcLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            mcLp.bottomMargin = dp(6);
+            wCard.addView(mChip, mcLp);
+        }
         content.addView(wCard);
 
         // 4. Real Home Screen Wallpaper & Themes
@@ -547,12 +578,12 @@ public class SettingsActivity extends Activity {
         winCard.addView(htLbl);
 
         android.widget.SeekBar htBar = new android.widget.SeekBar(this);
-        htBar.setMax(22);
-        htBar.setProgress(Math.max(0, tm.getShadeTriggerHeightDp() - 10));
+        htBar.setMax(36);
+        htBar.setProgress(Math.max(0, tm.getShadeTriggerHeightDp() - 16));
         htBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
                 if (!fromUser) return;
-                int val = 10 + p;
+                int val = 16 + p;
                 tm.setShadeTriggerHeightDp(val);
                 htLbl.setText("Trigger Height Sensitivity: " + val + "dp");
                 setResult(RESULT_OK);
@@ -701,7 +732,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v10.0.0 Discover & One Shade\n-1 Google Discover • Global One Shade Mode • Pages Studio");
+        ver.setText("Next Launcher 3D  •  v11.0.0 Dual Mode & Live Discover\nApp Drawer / No-Drawer • Recents & Groups • Live Google Feed");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);

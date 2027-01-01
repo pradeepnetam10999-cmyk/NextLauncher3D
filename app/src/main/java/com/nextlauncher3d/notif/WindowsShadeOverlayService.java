@@ -110,7 +110,9 @@ public class WindowsShadeOverlayService extends Service {
         if (!canDrawOverlays() || wm == null) return;
 
         int zone = tm.getShadeTriggerZone();
-        int heightDp = tm.getShadeTriggerHeightDp();
+        int prefHeightPx = dp(tm.getShadeTriggerHeightDp());
+        int statusBarPx = getStatusBarHeight();
+        int heightPx = Math.max(statusBarPx, prefHeightPx);
         boolean showLine = tm.isShadeEdgeLineVisible();
         int accent = tm.getAccentColor();
         int screenW = getResources().getDisplayMetrics().widthPixels;
@@ -142,12 +144,19 @@ public class WindowsShadeOverlayService extends Service {
                 : WindowManager.LayoutParams.TYPE_PHONE;
 
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                w, dp(heightDp), type,
+                w, heightPx, type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = gravity;
+        // Sit directly OVER the signal/battery/clock status bar even on punch-hole/notch phones!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
 
         if (edgeHandle == null) {
             edgeHandle = new View(this);
@@ -172,6 +181,11 @@ public class WindowsShadeOverlayService extends Service {
         }
     }
 
+    private int getStatusBarHeight() {
+        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return resId > 0 ? getResources().getDimensionPixelSize(resId) : dp(30);
+    }
+
     private boolean handleEdgeTouch(MotionEvent ev) {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -186,7 +200,7 @@ public class WindowsShadeOverlayService extends Service {
                 if (velocityTracker != null) velocityTracker.addMovement(ev);
                 float dx = Math.abs(ev.getRawX() - startX);
                 float dy = ev.getRawY() - startY;
-                if (!dragging && dy > dp(14) && dy > dx * 1.15f) {
+                if (!dragging && dy > dp(10) && dy > dx * 1.1f) {
                     dragging = true;
                     showShadeOverlay();
                 }
