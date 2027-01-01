@@ -16,7 +16,8 @@ import java.util.Random;
  * SurfaceView touch delays, and frame drops!
  */
 public class LiveSceneView extends View {
-    private static final int STAR_COUNT = 44;
+    private static final int STAR_COUNT = 28;
+    private static final long AMBIENT_FRAME_DELAY_MS = 38L; // ~26 fps calm ambient = huge GPU/battery savings!
 
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint secRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -34,12 +35,21 @@ public class LiveSceneView extends View {
     private float pageParallax = 0f;
     private boolean liveFxEnabled = true;
     private boolean active = false;
+    private boolean pausedByInteraction = false;
     private long lastTickMs = 0L;
     private float phase = 0f;
 
     // Pulse ring state
     private float pulseX = 0f, pulseY = 0f;
     private float pulseProgress = 1f;
+
+    private final Runnable ambientTick = new Runnable() {
+        @Override public void run() {
+            if (active && liveFxEnabled && !pausedByInteraction) {
+                invalidate();
+            }
+        }
+    };
 
     public LiveSceneView(Context context) {
         super(context);
@@ -70,19 +80,31 @@ public class LiveSceneView extends View {
 
     public void setLiveFxEnabled(boolean enabled) {
         this.liveFxEnabled = enabled;
+        removeCallbacks(ambientTick);
         setVisibility(enabled ? VISIBLE : GONE);
-        if (enabled && active) postInvalidateOnAnimation();
+        if (enabled && active && !pausedByInteraction) invalidate();
     }
 
     public void setPageParallax(float offset) {
         this.pageParallax = offset;
     }
 
+    public void setPausedByInteraction(boolean paused) {
+        if (this.pausedByInteraction == paused) return;
+        this.pausedByInteraction = paused;
+        removeCallbacks(ambientTick);
+        if (!paused && active && liveFxEnabled) {
+            lastTickMs = SystemClock.uptimeMillis();
+            postDelayed(ambientTick, AMBIENT_FRAME_DELAY_MS);
+        }
+    }
+
     public void setActive(boolean active) {
         this.active = active;
-        if (active && liveFxEnabled) {
+        removeCallbacks(ambientTick);
+        if (active && liveFxEnabled && !pausedByInteraction) {
             lastTickMs = SystemClock.uptimeMillis();
-            postInvalidateOnAnimation();
+            postDelayed(ambientTick, AMBIENT_FRAME_DELAY_MS);
         }
     }
 
@@ -102,7 +124,7 @@ public class LiveSceneView extends View {
         if (w <= 0 || h <= 0) return;
 
         long now = SystemClock.uptimeMillis();
-        float dt = Math.min(0.05f, Math.max(0.008f, (now - lastTickMs) / 1000f));
+        float dt = Math.min(0.08f, Math.max(0.008f, (now - lastTickMs) / 1000f));
         lastTickMs = now;
         phase += dt;
 
@@ -140,11 +162,20 @@ public class LiveSceneView extends View {
             pulsePaint.setColor(Color.argb(alpha, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
             pulsePaint.setStrokeWidth(dp(3f) * (1f - pulseProgress * 0.6f));
             canvas.drawCircle(pulseX, pulseY, rad, pulsePaint);
+            if (active && !pausedByInteraction) postInvalidateOnAnimation();
+            return;
         }
 
-        if (active) {
-            postInvalidateOnAnimation();
+        removeCallbacks(ambientTick);
+        if (active && !pausedByInteraction) {
+            postDelayed(ambientTick, AMBIENT_FRAME_DELAY_MS);
         }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(ambientTick);
+        super.onDetachedFromWindow();
     }
 
     private float dp(float v) {

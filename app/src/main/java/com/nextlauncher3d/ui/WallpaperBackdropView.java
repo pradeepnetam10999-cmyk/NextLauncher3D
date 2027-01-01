@@ -31,6 +31,8 @@ public class WallpaperBackdropView extends View {
 
     public WallpaperBackdropView(Context context) {
         super(context);
+        // Single-pass darkening eliminates full-screen second drawColor() overdraw!
+        paint.setColorFilter(new android.graphics.LightingColorFilter(0xFFD2D8E4, 0));
     }
 
     public void applyThemeManager(ThemeManager tm) {
@@ -129,14 +131,14 @@ public class WallpaperBackdropView extends View {
 
     public void setPageParallax(float normalizedOffset) {
         float clamped = Math.max(-1.2f, Math.min(1.2f, normalizedOffset));
-        if (Math.abs(clamped - pageParallax) > 0.002f) {
+        if (Math.abs(clamped - pageParallax) > 0.012f) {
             pageParallax = clamped;
             invalidate();
         }
     }
 
     public void setTilt(float tx, float ty) {
-        if (Math.abs(tx - tiltX) > 0.025f || Math.abs(ty - tiltY) > 0.025f) {
+        if (Math.abs(tx - tiltX) > 0.035f || Math.abs(ty - tiltY) > 0.035f) {
             tiltX = Math.max(-1f, Math.min(1f, tx));
             tiltY = Math.max(-1f, Math.min(1f, ty));
             invalidate();
@@ -170,6 +172,5 @@ public class WallpaperBackdropView extends View {
 
         dstRect.set(left, top, left + dw, top + dh);
         canvas.drawBitmap(bitmap, null, dstRect, paint);
-        canvas.drawColor(Color.parseColor("#2C020612"));
     }
 }

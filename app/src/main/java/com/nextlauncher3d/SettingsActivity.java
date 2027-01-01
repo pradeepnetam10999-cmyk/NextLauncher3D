@@ -732,7 +732,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v14.0.0 Silky GPU & Discover Refresh\nZero-Hitch 120fps Morphs • Async Sync • Pull-to-Refresh Discover");
+        ver.setText("Next Launcher 3D  •  v15.0.0 Zero-Lag & Reliable Close\nRenderNode Morphs • 26fps Calm FX • Single-Pass Wallpaper");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);

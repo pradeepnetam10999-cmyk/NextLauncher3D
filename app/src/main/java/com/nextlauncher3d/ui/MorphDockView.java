@@ -101,7 +101,7 @@ public class MorphDockView extends FrameLayout {
             lbl.setSingleLine(true);
             lbl.setEllipsize(TextUtils.TruncateAt.END);
             lbl.setGravity(Gravity.CENTER);
-            lbl.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
+            lbl.setShadowLayer(1.8f, 0f, 1.2f, Color.argb(200, 0, 0, 0));
             lbl.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -185,7 +185,7 @@ public class MorphDockView extends FrameLayout {
                 tv.setTextSize(21f);
                 tv.setGravity(Gravity.CENTER);
                 tv.setTextColor(Color.WHITE);
-                tv.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
+                tv.setShadowLayer(1.8f, 0f, 1.2f, Color.argb(200, 0, 0, 0));
                 holder.addView(tv, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
                 labels[i].setText("Pages");
             } else {
@@ -194,7 +194,7 @@ public class MorphDockView extends FrameLayout {
                 tv.setTextSize(20f);
                 tv.setGravity(Gravity.CENTER);
                 tv.setTextColor(Color.WHITE);
-                tv.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
+                tv.setShadowLayer(1.8f, 0f, 1.2f, Color.argb(200, 0, 0, 0));
                 holder.addView(tv, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
                 labels[i].setText(DEFAULT_NAMES[i]);
             }

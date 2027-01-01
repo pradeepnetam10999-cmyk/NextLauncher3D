@@ -199,11 +199,26 @@ public class WorkspacePagerView extends ViewGroup {
         }
     }
 
+    private boolean hwLayersActive = false;
+    private Runnable onScrollStart;
+    private Runnable onScrollEnd;
+
+    public void setScrollStateCallbacks(Runnable onStart, Runnable onEnd) {
+        this.onScrollStart = onStart;
+        this.onScrollEnd = onEnd;
+    }
+
     private void setPageHardwareLayers(boolean enabled) {
-        int type = enabled ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
+        if (hwLayersActive == enabled) return;
+        hwLayersActive = enabled;
+        if (enabled && onScrollStart != null) onScrollStart.run();
+        if (!enabled && onScrollEnd != null) onScrollEnd.run();
         for (int i = 0; i < getChildCount(); i++) {
             View c = getChildAt(i);
-            if (c.getLayerType() != type) c.setLayerType(type, null);
+            // Skip offscreen pages AND heavy DiscoverPageView (WebView hates LAYER_TYPE_HARDWARE!)
+            boolean shouldHw = enabled && !(c instanceof DiscoverPageView) && Math.abs(i - currentPage) <= 1;
+            int target = shouldHw ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
+            if (c.getLayerType() != target) c.setLayerType(target, null);
         }
     }
 

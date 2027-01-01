@@ -304,6 +304,14 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         pager = new WorkspacePagerView(this);
         pager.setTransitionMode(tm.getTransitionMode());
+        pager.setScrollStateCallbacks(
+                () -> { if (liveSceneView != null) liveSceneView.setPausedByInteraction(true); },
+                () -> {
+                    if (liveSceneView != null) {
+                        boolean onDiscover = (discoverOffset() == 1 && pager.getCurrentPage() == 0);
+                        liveSceneView.setPausedByInteraction(onDiscover);
+                    }
+                });
         pager.setOnPageScrollListener(new WorkspacePagerView.OnPageScrollListener() {
             @Override public void onPageScrolled(float pageOffset) {
                 indicator.setPosition(pageOffset);
@@ -314,7 +322,9 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             }
             @Override public void onPageSettled(int pageIndex) {
                 sfx.playSwipe();
-                if (discoverOffset() == 1 && pageIndex == 0 && discoverPage != null) {
+                boolean onDiscover = (discoverOffset() == 1 && pageIndex == 0);
+                if (liveSceneView != null) liveSceneView.setPausedByInteraction(onDiscover);
+                if (onDiscover && discoverPage != null) {
                     discoverPage.ensureLoaded();
                 }
             }
@@ -1720,10 +1730,25 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (launchOverlay != null && launchOverlay.shouldPlayCloseOnResume() && !launchOverlay.isAnimating()) {
+            try { overridePendingTransition(0, 0); } catch (Exception ignored) {}
+            if (liveSceneView != null) liveSceneView.setActive(false);
+            launchOverlay.playClose(tm, () -> {
+                if (isActivityPaused || isDestroyed()) return;
+                playElasticWave();
+                completeHomeResume();
+            });
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         isActivityPaused = false;
-        if (launchOverlay != null && launchOverlay.hasPendingClose()) {
+        if (launchOverlay != null && launchOverlay.shouldPlayCloseOnResume()) {
             try { overridePendingTransition(0, 0); } catch (Exception ignored) {}
             if (liveSceneView != null) liveSceneView.setActive(false);
             launchOverlay.playClose(tm, () -> {
@@ -1733,8 +1758,11 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             });
             return;
         }
+        if (launchOverlay != null && launchOverlay.isAnimating()) {
+            return;
+        }
         if (launchOverlay != null && launchOverlay.getVisibility() == View.VISIBLE) {
-            launchOverlay.forceHide();
+            launchOverlay.setVisibility(View.GONE);
         }
         completeHomeResume();
     }
@@ -1750,7 +1778,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         if (discoverPage != null) discoverPage.onResume();
         if (clockWidget != null) clockWidget.setTicking(true);
         for (ClockWidgetView cw : activeClockWidgets) cw.setTicking(true);
-        if (liveSceneView != null) liveSceneView.setActive(true);
+        if (liveSceneView != null) {
+            liveSceneView.setPausedByInteraction(false);
+            liveSceneView.setActive(true);
+        }
         try {
             IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1769,6 +1800,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     @Override
     protected void onPause() {
         isActivityPaused = true;
+        if (launchOverlay != null) launchOverlay.onHostPaused();
         if (discoverPage != null) discoverPage.onPause();
         if (sensorManager != null) {
             try { sensorManager.unregisterListener(this); } catch (Exception ignored) {}

@@ -69,7 +69,7 @@ public class IconView extends FrameLayout {
             labelView.setSingleLine(true);
             labelView.setEllipsize(TextUtils.TruncateAt.END);
             labelView.setGravity(Gravity.CENTER);
-            labelView.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
+            labelView.setShadowLayer(1.8f, 0f, 1.2f, Color.argb(200, 0, 0, 0));
             LayoutParams lParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             lParams.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
             lParams.topMargin = iconSize + dp(10);

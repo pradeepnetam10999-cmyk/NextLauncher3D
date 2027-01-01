@@ -39,7 +39,11 @@ public class ClockWidgetView extends View {
         @Override
         public void run() {
             invalidate();
-            if (ticking) postDelayed(this, 1000L);
+            if (ticking) {
+                long now = System.currentTimeMillis();
+                long delay = 60_000L - (now % 60_000L) + 60L;
+                postDelayed(this, delay);
+            }
         }
     };
 
