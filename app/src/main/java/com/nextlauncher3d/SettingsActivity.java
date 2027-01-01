@@ -732,7 +732,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v11.0.0 Dual Mode & Live Discover\nApp Drawer / No-Drawer • Recents & Groups • Live Google Feed");
+        ver.setText("Next Launcher 3D  •  v14.0.0 Silky GPU & Discover Refresh\nZero-Hitch 120fps Morphs • Async Sync • Pull-to-Refresh Discover");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);

@@ -17,6 +17,7 @@ import android.text.TextUtils;
 import android.util.LruCache;
 import android.util.Xml;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -102,8 +103,10 @@ public class DiscoverPageView extends FrameLayout {
     private final TextView backBtn;
     private final TextView reloadBtn;
     private final ProgressBar progressBar;
+    private final TextView pullBanner;
 
     private final LinearLayout nativeContainer;
+    private final ScrollView nativeScroll;
     private final TextView[] chipViews = new TextView[CATEGORIES.length];
     private final TextView statusLabel;
     private final LinearLayout feedBox;
@@ -127,6 +130,9 @@ public class DiscoverPageView extends FrameLayout {
     private boolean webLoaded = false;
     private int activeCategory = 0;
     private int accent = Color.parseColor("#00E5FF");
+    private float pullStartX = 0f, pullStartY = 0f;
+    private boolean isPullTracking = false;
+    private boolean pullReady = false;
 
     public DiscoverPageView(Context context) {
         super(context);
@@ -186,17 +192,10 @@ public class DiscoverPageView extends FrameLayout {
 
         header.addView(searchPill, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
-        reloadBtn = makeIconBtn("↻");
-        reloadBtn.setOnClickListener(v -> {
-            if (showWebMode) {
-                ensureWebView();
-                if (webView != null) webView.reload();
-            } else {
-                loadFeed(activeCategory, true);
-            }
-        });
+        reloadBtn = makePill("↻ Refresh", false);
+        reloadBtn.setOnClickListener(v -> triggerRefresh());
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        rLp.leftMargin = dp(4);
+        rLp.leftMargin = dp(6);
         header.addView(reloadBtn, rLp);
 
         root.addView(header);
@@ -243,14 +242,27 @@ public class DiscoverPageView extends FrameLayout {
         progressBar.setVisibility(GONE);
         root.addView(progressBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(3)));
 
+        pullBanner = new TextView(context);
+        pullBanner.setText("↓ Pull down to refresh");
+        pullBanner.setTextColor(Color.WHITE);
+        pullBanner.setTextSize(11f);
+        pullBanner.setTypeface(null, Typeface.BOLD);
+        pullBanner.setGravity(Gravity.CENTER);
+        pullBanner.setPadding(dp(10), dp(6), dp(10), dp(6));
+        pullBanner.setBackgroundColor(Color.parseColor("#E60D1E38"));
+        pullBanner.setVisibility(GONE);
+        root.addView(pullBanner, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         FrameLayout body = new FrameLayout(context);
 
         // 1. Native Live Discover Card Feed
         nativeContainer = new LinearLayout(context);
         nativeContainer.setOrientation(LinearLayout.VERTICAL);
 
-        ScrollView scroll = new ScrollView(context);
-        scroll.setVerticalScrollBarEnabled(false);
+        nativeScroll = new ScrollView(context);
+        nativeScroll.setVerticalScrollBarEnabled(false);
+        nativeScroll.setOnTouchListener((v, ev) -> handlePullToRefresh(ev, false));
+        ScrollView scroll = nativeScroll;
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(4), dp(12), dp(22));
@@ -358,12 +370,14 @@ public class DiscoverPageView extends FrameLayout {
                 public void onProgressChanged(WebView view, int newProgress) {
                     if (newProgress >= 100) {
                         progressBar.setVisibility(GONE);
+                        hidePullBanner();
                     } else {
                         progressBar.setVisibility(VISIBLE);
                         progressBar.setProgress(newProgress);
                     }
                 }
             });
+            webView.setOnTouchListener((v, ev) -> handlePullToRefresh(ev, true));
             webContainer.addView(webView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         } catch (Throwable t) {
             Toast.makeText(getContext(), "WebView unavailable on this device", Toast.LENGTH_SHORT).show();
@@ -400,6 +414,91 @@ public class DiscoverPageView extends FrameLayout {
         switchMode(showWebMode);
     }
 
+    private void triggerRefresh() {
+        if (showWebMode) {
+            ensureWebView();
+            if (webView != null) {
+                webLoaded = true;
+                pullBanner.setText("↻ Refreshing Google News…");
+                pullBanner.setTextColor(accent);
+                pullBanner.setVisibility(VISIBLE);
+                String cur = webView.getUrl();
+                if (cur == null || cur.isEmpty() || "about:blank".equals(cur)) {
+                    webView.loadUrl("https://news.google.com/home?hl=en-IN&gl=IN&ceid=IN:en");
+                } else {
+                    webView.reload();
+                }
+                Toast.makeText(getContext(), "Refreshing Google News…", Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            pullBanner.setText("↻ Refreshing " + CATEGORIES[activeCategory] + "…");
+            pullBanner.setTextColor(accent);
+            pullBanner.setVisibility(VISIBLE);
+            loadFeed(activeCategory, true);
+        }
+    }
+
+    private boolean handlePullToRefresh(MotionEvent ev, boolean isWeb) {
+        int scrollY = isWeb ? (webView != null ? webView.getScrollY() : 1) : nativeScroll.getScrollY();
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                pullStartX = ev.getRawX();
+                pullStartY = ev.getRawY();
+                isPullTracking = (scrollY <= 2);
+                pullReady = false;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (isPullTracking) {
+                    if (scrollY > 4) {
+                        isPullTracking = false;
+                        pullReady = false;
+                        if (pullBanner.getVisibility() == VISIBLE && !pullBanner.getText().toString().startsWith("↻ Refreshing")) {
+                            pullBanner.setVisibility(GONE);
+                        }
+                        break;
+                    }
+                    float dy = ev.getRawY() - pullStartY;
+                    float dx = Math.abs(ev.getRawX() - pullStartX);
+                    if (dy > dp(22) && dy > dx * 1.35f) {
+                        pullBanner.setVisibility(VISIBLE);
+                        if (dy >= dp(76)) {
+                            pullReady = true;
+                            pullBanner.setText("↻ Release to refresh");
+                            pullBanner.setTextColor(accent);
+                        } else {
+                            pullReady = false;
+                            pullBanner.setText("↓ Pull down to refresh");
+                            pullBanner.setTextColor(Color.WHITE);
+                        }
+                    }
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (pullReady && ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                    pullReady = false;
+                    isPullTracking = false;
+                    triggerRefresh();
+                } else {
+                    pullReady = false;
+                    isPullTracking = false;
+                    if (pullBanner.getVisibility() == VISIBLE && !pullBanner.getText().toString().startsWith("↻ Refreshing")) {
+                        pullBanner.setVisibility(GONE);
+                    }
+                }
+                break;
+        }
+        return false; // Never block normal scrolling or page swipes!
+    }
+
+    private void hidePullBanner() {
+        mainHandler.postDelayed(() -> {
+            if (pullBanner != null && pullBanner.getVisibility() == VISIBLE) {
+                pullBanner.setVisibility(GONE);
+            }
+        }, 260L);
+    }
+
     public boolean handleBackInsideDiscover() {
         if (showWebMode && webView != null && webView.canGoBack()) {
             webView.goBack();
@@ -417,6 +516,7 @@ public class DiscoverPageView extends FrameLayout {
     private void styleModePills() {
         styleOnePill(feedTabBtn, !showWebMode);
         styleOnePill(webTabBtn, showWebMode);
+        styleOnePill(reloadBtn, false);
     }
 
     private void styleOnePill(TextView tv, boolean active) {
@@ -446,6 +546,7 @@ public class DiscoverPageView extends FrameLayout {
     private void loadFeed(int categoryIdx, boolean forceRefresh) {
         if (!forceRefresh && cache.containsKey(categoryIdx)) {
             renderArticles(cache.get(categoryIdx), "Live • " + CATEGORIES[categoryIdx]);
+            hidePullBanner();
             return;
         }
         nativeSpinner.setVisibility(VISIBLE);
@@ -463,11 +564,12 @@ public class DiscoverPageView extends FrameLayout {
             final List<Article> finalArticles = parsed;
             mainHandler.post(() -> {
                 nativeSpinner.setVisibility(GONE);
+                hidePullBanner();
                 if (!finalArticles.isEmpty()) {
                     cache.put(categoryIdx, finalArticles);
                     renderArticles(finalArticles, "Live • " + CATEGORIES[categoryIdx] + "  (" + finalArticles.size() + " stories)");
                 } else {
-                    statusLabel.setText("Could not load feed • Check internet or tap ↻");
+                    statusLabel.setText("Could not load feed • Tap ↻ Refresh or pull down");
                     addFallbackCard();
                 }
             });

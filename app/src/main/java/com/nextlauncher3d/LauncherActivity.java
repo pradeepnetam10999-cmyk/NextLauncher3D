@@ -144,6 +144,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private int draggedFromPage = -1;
     private int draggedFromSlot = -1;
     private float smoothTiltX = 0f, smoothTiltY = 0f;
+    private volatile boolean syncingApps = false;
 
     private static final class WidgetEntry {
         final String type; // "builtin_clock", "builtin_ram", "builtin_quick", or "system"
@@ -800,47 +801,61 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private void syncInstalledAppsLive() {
-        runOnUiThread(() -> {
-            List<LauncherItem> fresh = repo.loadInstalledApps();
-            java.util.Set<String> validIds = new java.util.HashSet<>();
-            for (LauncherItem it : fresh) validIds.add(it.id);
-
-            boolean changedCount = (fresh.size() != allApps.size());
-            boolean layoutChanged = false;
-            for (List<LauncherItem> page : pages) {
-                for (int i = page.size() - 1; i >= 0; i--) {
-                    LauncherItem it = page.get(i);
-                    if (it.isFolder()) {
-                        if (it.children.removeIf(c -> !validIds.contains(c.id))) {
-                            layoutChanged = true;
-                            if (it.children.size() == 1) page.set(i, it.children.get(0));
-                            else if (it.children.isEmpty()) page.remove(i);
+        if (syncingApps) return;
+        syncingApps = true;
+        new Thread(() -> {
+            final List<LauncherItem> fresh;
+            final java.util.Set<String> validIds = new java.util.HashSet<>();
+            try {
+                fresh = repo.loadInstalledApps();
+                for (LauncherItem it : fresh) validIds.add(it.id);
+            } catch (Throwable t) {
+                syncingApps = false;
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    if (isDestroyed()) return;
+                    boolean changedCount = (fresh.size() != allApps.size());
+                    boolean layoutChanged = false;
+                    for (List<LauncherItem> page : pages) {
+                        for (int i = page.size() - 1; i >= 0; i--) {
+                            LauncherItem it = page.get(i);
+                            if (it.isFolder()) {
+                                if (it.children.removeIf(c -> !validIds.contains(c.id))) {
+                                    layoutChanged = true;
+                                    if (it.children.size() == 1) page.set(i, it.children.get(0));
+                                    else if (it.children.isEmpty()) page.remove(i);
+                                }
+                            } else if (!validIds.contains(it.id)) {
+                                page.remove(i);
+                                layoutChanged = true;
+                            }
                         }
-                    } else if (!validIds.contains(it.id)) {
-                        page.remove(i);
-                        layoutChanged = true;
                     }
-                }
-            }
-            // Clear any dead Dock slot
-            for (int s = 0; s < 5; s++) {
-                String slotId = tm.getDockSlotAppId(s);
-                if (slotId != null && !validIds.contains(slotId)) {
-                    tm.setDockSlotAppId(s, null);
-                    changedCount = true;
-                }
-            }
+                    // Clear any dead Dock slot
+                    for (int s = 0; s < 5; s++) {
+                        String slotId = tm.getDockSlotAppId(s);
+                        if (slotId != null && !validIds.contains(slotId)) {
+                            tm.setDockSlotAppId(s, null);
+                            changedCount = true;
+                        }
+                    }
 
-            if (changedCount || layoutChanged) {
-                allApps.clear();
-                allApps.addAll(fresh);
-                com.nextlauncher3d.perf.PerformanceEngine.get().clearCaches();
-                appDrawer.setApps(allApps);
-                applyDockCustomApps();
-                if (layoutChanged) repo.saveWorkspaceLayout(pages);
-                rebuildWorkspaceUI();
-            }
-        });
+                    if (changedCount || layoutChanged) {
+                        allApps.clear();
+                        allApps.addAll(fresh);
+                        com.nextlauncher3d.perf.PerformanceEngine.get().clearCaches();
+                        appDrawer.setApps(allApps);
+                        applyDockCustomApps();
+                        if (layoutChanged) repo.saveWorkspaceLayout(pages);
+                        rebuildWorkspaceUI();
+                    }
+                } finally {
+                    syncingApps = false;
+                }
+            });
+        }, "NextLauncher-AppSync").start();
     }
 
     private void applyDockCustomApps() {
@@ -1152,13 +1167,13 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         sfx.playTap();
         Rect srcRect = rectOf(sourceView);
         long openDur = tm.getAppOpenDurationMs();
+        if (liveSceneView != null) liveSceneView.setActive(false);
 
         launchOverlay.playOpen(srcRect, item.icon, tm, () -> {
             boolean started = false;
-            int[] anims = tm.getOpenAnimRes();
             Bundle opts = null;
             try {
-                opts = ActivityOptions.makeCustomAnimation(this, anims[0], anims[1]).toBundle();
+                opts = ActivityOptions.makeCustomAnimation(this, R.anim.anim_glide_in, 0).toBundle();
             } catch (Exception ignored) {}
 
             // 1. Explicit component launch (fastest & works for multi-activity apps)
@@ -1197,6 +1212,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
             if (!started) {
                 launchOverlay.forceHide();
+                if (liveSceneView != null) liveSceneView.setActive(true);
                 Toast.makeText(this, "Cannot open " + item.title, Toast.LENGTH_SHORT).show();
             } else {
                 // If target app failed to take foreground for any OS reason, auto-clear overlay cleanly
@@ -1707,12 +1723,29 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     protected void onResume() {
         super.onResume();
         isActivityPaused = false;
+        if (launchOverlay != null && launchOverlay.hasPendingClose()) {
+            try { overridePendingTransition(0, 0); } catch (Exception ignored) {}
+            if (liveSceneView != null) liveSceneView.setActive(false);
+            launchOverlay.playClose(tm, () -> {
+                if (isActivityPaused || isDestroyed()) return;
+                playElasticWave();
+                completeHomeResume();
+            });
+            return;
+        }
+        if (launchOverlay != null && launchOverlay.getVisibility() == View.VISIBLE) {
+            launchOverlay.forceHide();
+        }
+        completeHomeResume();
+    }
+
+    private void completeHomeResume() {
         try { applyThemeAndPerfSettings(); } catch (Exception ignored) {}
         if (allApps.isEmpty()) {
             try { loadAppsAndBuildWorkspace(false); } catch (Exception ignored) {}
         } else {
-            syncInstalledAppsLive();
             applyDockCustomApps();
+            syncInstalledAppsLive();
         }
         if (discoverPage != null) discoverPage.onResume();
         if (clockWidget != null) clockWidget.setTicking(true);
@@ -1731,13 +1764,6 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
             }
         } catch (Exception ignored) {}
-        if (launchOverlay != null && launchOverlay.hasPendingClose()) {
-            int[] close = tm.getCloseAnimRes();
-            try { overridePendingTransition(close[0], close[1]); } catch (Exception ignored) {}
-            launchOverlay.playClose(tm, this::playElasticWave);
-        } else if (launchOverlay != null && launchOverlay.getVisibility() == View.VISIBLE) {
-            launchOverlay.forceHide();
-        }
     }
 
     @Override

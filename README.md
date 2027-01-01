@@ -1,17 +1,27 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v13.0.0 — Fast Widget Picker & Live Discover Feed)
+# Next Launcher 3D (v14.0.0 — Silky 120fps & Discover Refresh)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v13.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v13.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v13.0.apk)**
+## 📥 Download Latest APK (v14.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v14.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v14.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's New & Fixed in v13.0.0
+## ✨ What's New & Fixed in v14.0.0
+1. **Silky-Smooth App Open & Close Animations (Zero Hitch / Zero Stutter)**
+   - **GPU-composited `AppLaunchOverlayView`**: Eliminated all per-frame `GradientDrawable.setCornerRadius()` / `setStroke()` re-rasterization, added temporary `LAYER_TYPE_HARDWARE` during morphs, synchronous frame-0 setup (`applyFrameTransform(0f)` before showing), and silky cubic-bezier `PathInterpolator` curves.
+   - **Zero-IPC Frame-0 Resume (`LauncherActivity.onResume`)**: Starts the closing morph animation *immediately* with `overridePendingTransition(0, 0)` (no double-animation clash!), deferring theme/shade Binder IPC, sensors, and clocks until after the closing morph finishes.
+   - **Background-Thread App Sync**: Moved blocking `PackageManager.queryIntentActivities()` off the UI thread (`syncInstalledAppsLive()`) to prevent 80–400ms freezes when returning Home.
+   - **Clean Open Handoff**: Pauses background `liveSceneView` during open/close morphs and launches apps with non-conflicting `R.anim.anim_glide_in` (`exit = 0`).
+2. **Easy Discover Feed Refresh**
+   - Upgraded the header button to a clear **`↻ Refresh`** pill (force-reloads native photo-card feed OR reloads Google News WebView).
+   - Added smooth **Pull-to-Refresh** banner (`↓ Pull down to refresh` → `↻ Release to refresh` → `↻ Refreshing…`) at the top of both **Discover Feed** and **Google News** modes without blocking normal scrolling or page swipes!
+
+## ✨ Previous: v13.0.0
 1. **Widget Picker Opens Instantly With Crash-Proof Previews**
    - Fixed the widget picker freezing/failing to open due to synchronous `AppWidgetManager` loading and raw `createPackageContext` + `LayoutInflater.inflate(previewLayout)` on the UI thread.
    - Now opens **immediately** with live built-in previews, a **Search bar**, background-loaded downsampled `previewImage` bitmaps, safe offscreen `RemoteViews` snapshots for Android 12+ `previewLayout`, and styled `cols×rows` grid-wireframe previews when a provider lacks an image.
