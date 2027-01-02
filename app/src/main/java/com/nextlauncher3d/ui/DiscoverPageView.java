@@ -67,15 +67,15 @@ public class DiscoverPageView extends FrameLayout {
             "आपके लिए", "भारत", "टेक", "खेल", "बिज़नेस", "मनोरंजन", "दुनिया"
     };
 
-    // Live verified Hindi feeds (HD photos + Google News Hindi RSS automatic fallback)
+    // Live verified Hindi feeds whose IMAGE CDNs ALL return HTTP/2 200 (ABP Live, Dainik Bhaskar, OneIndia, BBC Hindi)
     private static final String[][] CATEGORY_FEEDS = {
-            {"https://feeds.feedburner.com/ndtvkhabar-latest", "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/breaking-news.xml"},
-            {"https://feeds.feedburner.com/ndtvkhabar-india", "https://news.google.com/rss/headlines/section/topic/NATION?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/india-news.xml"},
-            {"https://www.amarujala.com/rss/technology.xml", "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=hi&gl=IN&ceid=IN:hi"},
-            {"https://feeds.feedburner.com/ndtvkhabar-sports", "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/sports.xml"},
-            {"https://feeds.feedburner.com/ndtvkhabar-business", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/business.xml"},
-            {"https://www.amarujala.com/rss/entertainment.xml", "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=hi&gl=IN&ceid=IN:hi"},
-            {"https://feeds.bbci.co.uk/hindi/rss.xml", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=hi&gl=IN&ceid=IN:hi"}
+            {"https://www.abplive.com/home/feed", "https://www.bhaskar.com/rss-v1--category-1061.xml", "https://hindi.oneindia.com/rss/feeds/hindi-news-fb.xml"},
+            {"https://www.abplive.com/news/india/feed", "https://hindi.oneindia.com/rss/feeds/hindi-india-fb.xml", "https://feeds.bbci.co.uk/hindi/india/rss.xml"},
+            {"https://www.abplive.com/technology/feed", "https://www.amarujala.com/rss/technology.xml", "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=hi&gl=IN&ceid=IN:hi"},
+            {"https://www.abplive.com/sports/feed", "https://hindi.oneindia.com/rss/feeds/hindi-sports-fb.xml"},
+            {"https://www.abplive.com/business/feed", "https://hindi.oneindia.com/rss/feeds/hindi-business-fb.xml"},
+            {"https://www.abplive.com/entertainment/feed", "https://hindi.oneindia.com/rss/feeds/hindi-entertainment-fb.xml"},
+            {"https://feeds.bbci.co.uk/hindi/rss.xml", "https://www.abplive.com/news/world/feed"}
     };
 
     private static final class Article {
@@ -803,19 +803,24 @@ public class DiscoverPageView extends FrameLayout {
     private void loadImageAsync(String urlStr, ImageView target) {
         if (TextUtils.isEmpty(urlStr)) return;
         String cleanUrl = urlStr.replace("&amp;", "&");
+        // Upgrade BBC Hindi 240px thumbnails to crisp 640px HD images
+        if (cleanUrl.contains("ichef.bbci.co.uk") && cleanUrl.contains("/240/")) {
+            cleanUrl = cleanUrl.replace("/240/", "/640/");
+        }
         Bitmap cached = imageCache.get(cleanUrl);
         if (cached != null && !cached.isRecycled()) {
             target.setImageBitmap(cached);
             target.setVisibility(VISIBLE);
             return;
         }
-        target.setTag(cleanUrl);
+        final String finalUrl = cleanUrl;
+        target.setTag(finalUrl);
         imageExecutor.execute(() -> {
-            Bitmap bmp = downloadScaledBitmap(cleanUrl, 720, 420);
+            Bitmap bmp = downloadScaledBitmap(finalUrl, 720, 420);
             if (bmp == null) return;
-            imageCache.put(cleanUrl, bmp);
+            imageCache.put(finalUrl, bmp);
             mainHandler.post(() -> {
-                if (cleanUrl.equals(target.getTag())) {
+                if (finalUrl.equals(target.getTag())) {
                     target.setImageBitmap(bmp);
                     target.setAlpha(0f);
                     target.setVisibility(VISIBLE);
@@ -831,9 +836,10 @@ public class DiscoverPageView extends FrameLayout {
             URL url = new URL(urlStr);
             conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 NextLauncher3D");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(7500);
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36");
+            conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
             if (conn.getResponseCode() != 200) return null;
             byte[] data;
             try (InputStream in = conn.getInputStream();
@@ -843,7 +849,7 @@ public class DiscoverPageView extends FrameLayout {
                 int total = 0;
                 while ((n = in.read(buf)) > 0) {
                     total += n;
-                    if (total > 2 * 1024 * 1024) return null; // skip giant images >2 MB
+                    if (total > 4 * 1024 * 1024) return null; // skip giant images >4 MB
                     bos.write(buf, 0, n);
                 }
                 data = bos.toByteArray();
@@ -944,6 +950,9 @@ public class DiscoverPageView extends FrameLayout {
 
     private static String extractSourceFromHost(String host) {
         if (TextUtils.isEmpty(host)) return "डिस्कवर हिंदी";
+        if (host.contains("abplive")) return "ABP न्यूज़";
+        if (host.contains("bhaskar")) return "दैनिक भास्कर";
+        if (host.contains("oneindia")) return "वनइंडिया हिंदी";
         if (host.contains("feedburner") || host.contains("ndtv")) return "NDTV इंडिया";
         if (host.contains("amarujala")) return "अमर उजाला";
         if (host.contains("bbci") || host.contains("bbc")) return "BBC हिंदी";

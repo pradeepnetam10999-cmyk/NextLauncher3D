@@ -1,17 +1,26 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v17.0.0 — Twitter Splash & 5 Distinct 3D Anims)
+# Next Launcher 3D (v18.0.0 — Free Widget Move/Resize & Discover Images)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v17.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v17.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v17.0.apk)**
+## 📥 Download Latest APK (v18.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v18.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v18.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's New in v17.0.0
+## ✨ What's Fixed in v18.0.0
+1. **Free Home Screen Widget Move & Resize (`WidgetEditFrame`)**
+   - Touch & hold **any** widget (`Clock HUD`, `RAM Monitor`, `Quick Controls`, or installed Android **system app widgets**) to activate a glowing edit border with **4 draggable edge handles** (`L / R / T / B`).
+   - Drag freely in **X & Y**, resize width & height live (calling `updateAppWidgetSize()` on real Android system widgets), move widgets between pages (`◀ P` / `P ▶`), or delete (`🗑`) in 1 tap — all positions & sizes persist across restarts!
+2. **Fixed Missing Images on `-1` Hindi Discover Feed**
+   - Root cause: `c.ndtvimg.com` (Akamai) returned `HTTP/2 403` to direct image downloads and `amarujala.com` RSS omits image tags.
+   - Switched all 7 Hindi categories to verified `HTTP/2 200` image-rich sources: **ABP न्यूज़ (`feeds.abplive.com`)**, **दैनिक भास्कर (`images.bhaskarassets.com`)**, **वनइंडिया हिंदी (`imagesvs.oneindia.com`)**, and **BBC हिंदी (`ichef.bbci.co.uk` upgraded to 640px HD)**!
+   - Also updated `downloadScaledBitmap()` with mobile Chrome `User-Agent`, `Accept: image/*`, and a `4 MB` PNG buffer limit.
+
+## ✨ Previous: v17.0.0
 1. **Removed All Look-Alike Animations — Now 5 Completely Distinct Styles!**
    - Previously 4 of 6 styles shared the exact same expand/shrink code. Now **every single option** has its own unmistakable motion, axis, pivot, and choreography:
      - **1. Twitter Splash Reveal (Default — inspired by Twitter iOS splash!):** Automatically samples each tapped app's **vibrant brand color** (e.g., blue/green/red/magenta) in `<0.1ms`, expands from the icon into a full-screen splash, **dips the logo inward (`1.0 → 0.72`)**, and **zoom-bursts huge (`5.5×`)** right into the live app!

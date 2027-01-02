@@ -23,8 +23,8 @@ sed 's/<manifest /<manifest package="com.nextlauncher3d" /' "$APP/src/main/Andro
   --java "$OUT/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 17 \
-  --version-name "17.0.0" \
+  --version-code 18 \
+  --version-name "18.0.0" \
   --auto-add-overlay \
   "$OUT/res/compiled.zip"
 

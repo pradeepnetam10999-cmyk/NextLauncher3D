@@ -60,6 +60,7 @@ import com.nextlauncher3d.ui.MorphDockView;
 import com.nextlauncher3d.ui.PageIndicatorView;
 import com.nextlauncher3d.ui.PageOverviewOverlayView;
 import com.nextlauncher3d.ui.WallpaperBackdropView;
+import com.nextlauncher3d.ui.WidgetEditFrame;
 import com.nextlauncher3d.ui.WidgetPickerOverlayView;
 import com.nextlauncher3d.ui.WindowsActionCenterView;
 import com.nextlauncher3d.ui.WorkspacePagerView;
@@ -145,15 +146,28 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private int draggedFromSlot = -1;
     private float smoothTiltX = 0f, smoothTiltY = 0f;
     private volatile boolean syncingApps = false;
+    private WidgetEditFrame activeWidgetEdit = null;
 
     private static final class WidgetEntry {
         final String type; // "builtin_clock", "builtin_ram", "builtin_quick", or "system"
         final int appWidgetId;
         int pageIndex;
+        float offsetXDp = 0f;
+        float offsetYDp = 0f;
+        int widthDp = 0;   // 0 = full width default
+        int heightDp = 0;  // 0 = auto default height
         WidgetEntry(String type, int appWidgetId, int pageIndex) {
             this.type = type;
             this.appWidgetId = appWidgetId;
             this.pageIndex = Math.max(0, pageIndex);
+        }
+    }
+
+    private void exitActiveWidgetEdit() {
+        if (activeWidgetEdit != null) {
+            activeWidgetEdit.setEditing(false);
+            activeWidgetEdit = null;
+            if (pager != null) pager.setDragLocked(isEditMode);
         }
     }
 
@@ -897,6 +911,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         pager.removeAllViews();
         activeWorkspaceIcons.clear();
+        activeWidgetEdit = null;
+        pager.setDragLocked(isEditMode);
 
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int cellW = Math.max(dp(48), (screenW - dp(24)) / COLS);
@@ -929,22 +945,19 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             pageRoot.setClipToPadding(false);
             pageRoot.setPadding(dp(12), dp(2), dp(12), dp(12));
 
-            // Render ONLY widgets belonging to this page (including Clock HUD — ALL freely removable!)
+            // Render ONLY widgets belonging to this page inside interactive free-move/resize frames!
+            final float dens = getResources().getDisplayMetrics().density;
             int widgetsOnThisPage = 0;
             for (int wi = 0; wi < widgetEntries.size(); wi++) {
                 final WidgetEntry entry = widgetEntries.get(wi);
                 if (entry.pageIndex != p) continue;
-                View wView = createWidgetView(entry, accent, sec);
+                final View wView = createWidgetView(entry, accent, sec);
                 if (wView != null) {
                     widgetsOnThisPage++;
                     final int wIdx = wi;
-                    wView.setOnLongClickListener(v -> {
-                        confirmRemoveWidget(wIdx, entry);
-                        return true;
-                    });
-                    int widgetH;
+                    int defaultH;
                     if (WidgetPickerOverlayView.BUILTIN_CLOCK.equals(entry.type)) {
-                        widgetH = dp(164);
+                        defaultH = dp(164);
                     } else if ("system".equals(entry.type)) {
                         int minH = dp(120);
                         try {
@@ -953,14 +966,79 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                                 minH = Math.max(dp(84), Math.min(dp(320), wInfo.minHeight + dp(16)));
                             }
                         } catch (Throwable ignored) {}
-                        widgetH = minH;
+                        defaultH = minH;
                     } else {
-                        widgetH = LinearLayout.LayoutParams.WRAP_CONTENT;
+                        defaultH = dp(96);
                     }
-                    LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, widgetH);
+
+                    int widgetW = (entry.widthDp > 0)
+                            ? Math.max(dp(112), Math.min(screenW - dp(16), Math.round(entry.widthDp * dens)))
+                            : LinearLayout.LayoutParams.MATCH_PARENT;
+                    int widgetH = (entry.heightDp > 0)
+                            ? Math.max(dp(64), Math.min((int) (getResources().getDisplayMetrics().heightPixels * 0.68f), Math.round(entry.heightDp * dens)))
+                            : defaultH;
+
+                    final WidgetEditFrame frame = new WidgetEditFrame(this, wView, accent);
+                    frame.setTranslationX(entry.offsetXDp * dens);
+                    frame.setTranslationY(entry.offsetYDp * dens);
+                    frame.setListener(new WidgetEditFrame.Listener() {
+                        @Override public void onEditStarted(WidgetEditFrame f) {
+                            sfx.playPickup();
+                            if (activeWidgetEdit != null && activeWidgetEdit != f) {
+                                activeWidgetEdit.setEditing(false);
+                            }
+                            activeWidgetEdit = f;
+                            pager.setDragLocked(true);
+                        }
+
+                        @Override public void onTransformChanged(WidgetEditFrame f, float x, float y, int wPx, int hPx, boolean finalCommit) {
+                            entry.offsetXDp = x / dens;
+                            entry.offsetYDp = y / dens;
+                            entry.widthDp = Math.max(112, Math.round(wPx / dens));
+                            entry.heightDp = Math.max(64, Math.round(hPx / dens));
+                            if (finalCommit) {
+                                saveWidgets();
+                                if (wView instanceof AppWidgetHostView) {
+                                    try {
+                                        ((AppWidgetHostView) wView).updateAppWidgetSize(
+                                                null, entry.widthDp, entry.heightDp, entry.widthDp, entry.heightDp);
+                                    } catch (Throwable ignored) {}
+                                }
+                            }
+                        }
+
+                        @Override public void onMovePage(WidgetEditFrame f, int deltaPage) {
+                            int target = Math.max(0, Math.min(pages.size() - 1, entry.pageIndex + deltaPage));
+                            if (target == entry.pageIndex) {
+                                Toast.makeText(LauncherActivity.this,
+                                        deltaPage < 0 ? "Already on Page 1" : "Already on last page",
+                                        Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            entry.pageIndex = target;
+                            entry.offsetXDp = 0f;
+                            entry.offsetYDp = 0f;
+                            exitActiveWidgetEdit();
+                            saveWidgets();
+                            rebuildWorkspaceUI(target);
+                            Toast.makeText(LauncherActivity.this, "Widget moved to Page " + (target + 1), Toast.LENGTH_SHORT).show();
+                        }
+
+                        @Override public void onRemove(WidgetEditFrame f) {
+                            exitActiveWidgetEdit();
+                            removeWidgetAt(wIdx);
+                        }
+
+                        @Override public void onEditDone(WidgetEditFrame f) {
+                            if (activeWidgetEdit == f) activeWidgetEdit = null;
+                            pager.setDragLocked(isEditMode);
+                            saveWidgets();
+                        }
+                    });
+
+                    LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(widgetW, widgetH);
                     wLp.bottomMargin = dp(8);
-                    pageRoot.addView(wView, wLp);
+                    pageRoot.addView(frame, wLp);
                 }
             }
 
@@ -1002,7 +1080,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 if (isEditMode) iv.startAnimation(ShakeAnim.createEditModeWobble(2.8f, s + p));
             }
 
-            View.OnClickListener emptyClick = v -> { if (isEditMode) setEditMode(false); };
+            View.OnClickListener emptyClick = v -> {
+                if (activeWidgetEdit != null) exitActiveWidgetEdit();
+                else if (isEditMode) setEditMode(false);
+            };
             View.OnLongClickListener emptyLongClick = v -> {
                 sfx.playTap();
                 longPressSheet.open();
@@ -1131,6 +1212,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 o.put("type", e.type);
                 o.put("id", e.appWidgetId);
                 o.put("page", e.pageIndex);
+                o.put("ox", (double) e.offsetXDp);
+                o.put("oy", (double) e.offsetYDp);
+                o.put("w", e.widthDp);
+                o.put("h", e.heightDp);
                 arr.put(o);
             }
             tm.setSavedWidgetsJson(arr.toString());
@@ -1145,7 +1230,12 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             JSONArray arr = new JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                widgetEntries.add(new WidgetEntry(o.optString("type"), o.optInt("id", -1), o.optInt("page", 0)));
+                WidgetEntry we = new WidgetEntry(o.optString("type"), o.optInt("id", -1), o.optInt("page", 0));
+                we.offsetXDp = (float) o.optDouble("ox", 0.0);
+                we.offsetYDp = (float) o.optDouble("oy", 0.0);
+                we.widthDp = o.optInt("w", 0);
+                we.heightDp = o.optInt("h", 0);
+                widgetEntries.add(we);
             }
         } catch (Exception ignored) {}
     }
@@ -1830,7 +1920,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 && !appDrawer.isOpen() && !folderOverlay.isOpen()
                 && !widgetPicker.isOpen() && !dockAppPicker.isOpen()
                 && !longPressSheet.isOpen() && !appActionMenu.isOpen()
-                && (pageOverview == null || !pageOverview.isOpen()) && !isEditMode) {
+                && (pageOverview == null || !pageOverview.isOpen()) && !isEditMode && activeWidgetEdit == null) {
             int topStripLimit = Math.max(getStatusBarHeight() + dp(52), liveTopInset + dp(52));
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -1900,6 +1990,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         else if (longPressSheet.isOpen()) longPressSheet.close();
         else if (folderOverlay.isOpen()) folderOverlay.close();
         else if (appDrawer.isOpen()) appDrawer.close();
+        else if (activeWidgetEdit != null) exitActiveWidgetEdit();
         else if (isEditMode) setEditMode(false);
         else if (discoverOffset() == 1 && pager.getCurrentPage() == 0 && discoverPage != null && discoverPage.handleBackInsideDiscover()) {
             // Navigated back inside Live Google Discover WebView
