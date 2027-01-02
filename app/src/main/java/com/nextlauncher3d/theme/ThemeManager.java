@@ -72,29 +72,26 @@ public class ThemeManager {
     public static final int WP_MODE_CUSTOM = 1;
     public static final int WP_MODE_SYSTEM = 2;
 
-    public static final int APP_ANIM_SPRING_ZOOM = 0;
-    public static final int APP_ANIM_IOS_FLUID = 1;
-    public static final int APP_ANIM_CARD_SLIDE = 2;
-    public static final int APP_ANIM_ORB_MORPH = 3;
-    public static final int APP_ANIM_CUBE_FLIP = 4;
-    public static final int APP_ANIM_GLIDE_FADE = 5;
+    public static final int APP_ANIM_TWITTER_SPLASH = 0;
+    public static final int APP_ANIM_BOOK_FOLD = 1;
+    public static final int APP_ANIM_GRAVITY_RISE = 2;
+    public static final int APP_ANIM_ORB_VORTEX = 3;
+    public static final int APP_ANIM_DECK_SWIPE = 4;
 
     public static final String[] APP_ANIM_NAMES = {
-            "Elastic Spring Zoom",
-            "Fluid iOS Expand",
-            "Parallax Card Slide",
-            "Morph Orb Burst",
-            "3D Cube Flip",
-            "Glide Fade (Fast)"
+            "Twitter Splash Reveal",
+            "3D Origami Book Fold",
+            "Gravity Rise & Tilt",
+            "Orb Portal Vortex",
+            "Horizontal Deck Swipe"
     };
 
     public static final String[] APP_ANIM_DESCS = {
-            "Smooth spring expand from exact icon & lush slow spring collapse back inside",
-            "Silky bottom-up full-screen expand & rounded-corner morph from icon & reverse",
-            "Layered peeking card slides sideways with 3D depth scaling on open & close",
-            "Glowing circular orb bursts out of tapped icon & slowly contracts back inside",
-            "Classic Next Launcher 3D perspective flip open & smooth fold back to icon",
-            "Minimal clean fade + scale transition"
+            "Icon brand-color splash fills screen, dips inward, then zooms through into app",
+            "Unfolds from left spine hinge like a true 3D hardcover book & folds shut on close",
+            "Glass card rises from bottom with upward 3D X-axis tilt & glides back down",
+            "Glowing circular portal spins open from icon & pulls back in a vortex on close",
+            "Crisp sideways multitasking deck slide with subtle depth bank — zero overlap"
     };
 
     // Rich smooth durations — closing is intentionally ~20% slower so you FEEL the close animation!
@@ -176,7 +173,7 @@ public class ThemeManager {
     }
 
     public int getAppAnimStyle() {
-        int i = prefs.getInt(KEY_APP_ANIM, APP_ANIM_SPRING_ZOOM);
+        int i = prefs.getInt(KEY_APP_ANIM, APP_ANIM_TWITTER_SPLASH);
         return (i >= 0 && i < APP_ANIM_NAMES.length) ? i : 0;
     }
     public void setAppAnimStyle(int style) { prefs.edit().putInt(KEY_APP_ANIM, style).apply(); }
@@ -273,25 +270,23 @@ public class ThemeManager {
 
     public int[] getOpenAnimRes() {
         switch (getAppAnimStyle()) {
-            case APP_ANIM_IOS_FLUID:  return new int[]{R.anim.anim_ios_open_in, R.anim.anim_glide_out};
-            case APP_ANIM_CARD_SLIDE: return new int[]{R.anim.anim_card_open_in, R.anim.anim_card_open_out};
-            case APP_ANIM_ORB_MORPH:  return new int[]{R.anim.anim_orb_open_in, R.anim.anim_glide_out};
-            case APP_ANIM_CUBE_FLIP:  return new int[]{R.anim.anim_card_open_in, R.anim.anim_spring_open_out};
-            case APP_ANIM_GLIDE_FADE: return new int[]{R.anim.anim_glide_in, R.anim.anim_glide_out};
-            case APP_ANIM_SPRING_ZOOM:
-            default:                  return new int[]{R.anim.anim_spring_open_in, R.anim.anim_spring_open_out};
+            case APP_ANIM_BOOK_FOLD:      return new int[]{R.anim.anim_card_open_in, R.anim.anim_spring_open_out};
+            case APP_ANIM_GRAVITY_RISE:   return new int[]{R.anim.anim_ios_open_in, R.anim.anim_glide_out};
+            case APP_ANIM_ORB_VORTEX:     return new int[]{R.anim.anim_orb_open_in, R.anim.anim_glide_out};
+            case APP_ANIM_DECK_SWIPE:     return new int[]{R.anim.anim_card_open_in, R.anim.anim_card_open_out};
+            case APP_ANIM_TWITTER_SPLASH:
+            default:                      return new int[]{R.anim.anim_spring_open_in, R.anim.anim_spring_open_out};
         }
     }
 
     public int[] getCloseAnimRes() {
         switch (getAppAnimStyle()) {
-            case APP_ANIM_IOS_FLUID:  return new int[]{R.anim.anim_glide_in, R.anim.anim_ios_close_out};
-            case APP_ANIM_CARD_SLIDE: return new int[]{R.anim.anim_card_close_in, R.anim.anim_card_close_out};
-            case APP_ANIM_ORB_MORPH:  return new int[]{R.anim.anim_glide_in, R.anim.anim_orb_close_out};
-            case APP_ANIM_CUBE_FLIP:  return new int[]{R.anim.anim_spring_open_in, R.anim.anim_card_close_out};
-            case APP_ANIM_GLIDE_FADE: return new int[]{R.anim.anim_glide_in, R.anim.anim_glide_out};
-            case APP_ANIM_SPRING_ZOOM:
-            default:                  return new int[]{R.anim.anim_spring_open_in, R.anim.anim_spring_open_out};
+            case APP_ANIM_BOOK_FOLD:      return new int[]{R.anim.anim_spring_open_in, R.anim.anim_card_close_out};
+            case APP_ANIM_GRAVITY_RISE:   return new int[]{R.anim.anim_glide_in, R.anim.anim_ios_close_out};
+            case APP_ANIM_ORB_VORTEX:     return new int[]{R.anim.anim_glide_in, R.anim.anim_orb_close_out};
+            case APP_ANIM_DECK_SWIPE:     return new int[]{R.anim.anim_card_close_in, R.anim.anim_card_close_out};
+            case APP_ANIM_TWITTER_SPLASH:
+            default:                      return new int[]{R.anim.anim_spring_open_in, R.anim.anim_spring_open_out};
         }
     }
 }

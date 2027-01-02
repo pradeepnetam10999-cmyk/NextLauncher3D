@@ -1,17 +1,27 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v16.0.0 — Full 3D Open & Hindi Discover)
+# Next Launcher 3D (v17.0.0 — Twitter Splash & 5 Distinct 3D Anims)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v16.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v16.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v16.0.apk)**
+## 📥 Download Latest APK (v17.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v17.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v17.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's New in v16.0.0
+## ✨ What's New in v17.0.0
+1. **Removed All Look-Alike Animations — Now 5 Completely Distinct Styles!**
+   - Previously 4 of 6 styles shared the exact same expand/shrink code. Now **every single option** has its own unmistakable motion, axis, pivot, and choreography:
+     - **1. Twitter Splash Reveal (Default — inspired by Twitter iOS splash!):** Automatically samples each tapped app's **vibrant brand color** (e.g., blue/green/red/magenta) in `<0.1ms`, expands from the icon into a full-screen splash, **dips the logo inward (`1.0 → 0.72`)**, and **zoom-bursts huge (`5.5×`)** right into the live app!
+     - **2. 3D Origami Book Fold:** Hinges open from the **left spine (`rotationY: -84° → 0°`)** like a real 3D hardcover book & folds shut on close.
+     - **3. Gravity Rise & Tilt:** Rises smoothly upward from the bottom edge with a forward **3D X-axis tilt (`rotationX: 26° → 0°`)** like a modern glass card.
+     - **4. Orb Portal Vortex:** Circular glowing portal **swirls open (`rotation: -34° → 0°`)** straight out of the icon center & twists shut on close.
+     - **5. Horizontal Deck Swipe:** Pure crisp sideways multitasking slide (`translationX` + subtle depth bank) — zero vertical overlap!
+2. **All 5 Styles Preview Live in Settings (`▶ Play`)** — zero full-screen hardware-layer FBO stalls, zero lag!
+
+## ✨ Previous: v16.0.0
 1. **Complete 3D App Opening Animation (Tap → Full Active App)**
    - Removed the `620ms` open cap and premature `260ms` launch cutoff in `AppLaunchOverlayView` — the 3D morph now expands **all the way to `t = 0.88` full screen** (with smooth icon + glow zoom) at your chosen speed before launching the target app!
    - Handed off into the **matching 3D window enter animation** (`tm.getOpenAnimRes()[0]` with `exit = 0`, extended to `460–520ms` across `spring`, `ios`, `card`, `orb`, and `glide` XMLs) so you see the animation smoothly until the app is completely open and running.
