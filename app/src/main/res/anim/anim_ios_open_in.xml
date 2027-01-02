@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:interpolator/decelerate_cubic">
-    <translate android:fromYDelta="18%" android:toYDelta="0%" android:duration="360" />
+    <translate android:fromYDelta="18%" android:toYDelta="0%" android:duration="520" />
     <scale
-        android:fromXScale="0.90" android:toXScale="1.0"
-        android:fromYScale="0.90" android:toYScale="1.0"
-        android:pivotX="50%" android:pivotY="80%"
-        android:duration="360" />
-    <alpha android:fromAlpha="0.2" android:toAlpha="1.0" android:duration="260" />
+        android:fromXScale="0.86" android:toXScale="1.0"
+        android:fromYScale="0.86" android:toYScale="1.0"
+        android:pivotX="50%" android:pivotY="78%"
+        android:duration="520" />
+    <alpha android:fromAlpha="0.15" android:toAlpha="1.0" android:duration="380" />
 </set>

@@ -1181,9 +1181,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
 
         launchOverlay.playOpen(srcRect, item.icon, tm, () -> {
             boolean started = false;
+            int enterAnim = tm.getOpenAnimRes()[0];
             Bundle opts = null;
             try {
-                opts = ActivityOptions.makeCustomAnimation(this, R.anim.anim_glide_in, 0).toBundle();
+                opts = ActivityOptions.makeCustomAnimation(this, enterAnim, 0).toBundle();
             } catch (Exception ignored) {}
 
             // 1. Explicit component launch (fastest & works for multi-activity apps)
@@ -1226,7 +1227,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 Toast.makeText(this, "Cannot open " + item.title, Toast.LENGTH_SHORT).show();
             } else {
                 // If target app failed to take foreground for any OS reason, auto-clear overlay cleanly
-                launchOverlay.scheduleSafetyAutoHide(Math.max(1200L, openDur + 600L), () -> !isActivityPaused);
+                launchOverlay.scheduleSafetyAutoHide(Math.max(2400L, openDur + 1200L), () -> !isActivityPaused);
             }
         });
     }

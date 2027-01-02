@@ -52,32 +52,30 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Minus-One (-1) Live Discover Feed Page:
- * - Default ("Discover"): Rich native Google Discover-style card feed with real hero images,
- *   category chips, publisher badges, summaries, share & open actions, plus 1-tap launch to
- *   the official signed-in Google App Discover feed.
- * - Optional ("Google News"): Live Google News India web feed (https://news.google.com/?hl=en-IN&gl=IN&ceid=IN:en)
- *   — replaces the broken bare https://www.google.com/?igu=1 iframe box.
+ * Minus-One (-1) Live Hindi Discover Feed Page:
+ * - Default ("डिस्कवर हिंदी"): Rich native Google Discover-style card feed in Hindi with real HD hero
+ *   images from NDTV India, Amar Ujala, BBC Hindi, and Google News Hindi fallback.
+ * - Optional ("गूगल न्यूज़"): Live Google News Hindi web feed (https://news.google.com/?hl=hi&gl=IN&ceid=IN:hi).
  */
 public class DiscoverPageView extends FrameLayout {
-    private static final String GOOGLE_NEWS_WEB_URL = "https://news.google.com/?hl=en-IN&gl=IN&ceid=IN:en";
-    private static final String GOOGLE_SEARCH_WEB_URL = "https://www.google.com/";
+    private static final String GOOGLE_NEWS_WEB_URL = "https://news.google.com/?hl=hi&gl=IN&ceid=IN:hi";
+    private static final String GOOGLE_SEARCH_WEB_URL = "https://www.google.com/?hl=hi";
     private static final Pattern IMG_SRC_PATTERN = Pattern.compile("<img[^>]+src=[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]*>");
 
     private static final String[] CATEGORIES = {
-            "For You", "India", "Tech", "Sports", "Business", "Ent.", "Science"
+            "आपके लिए", "भारत", "टेक", "खेल", "बिज़नेस", "मनोरंजन", "दुनिया"
     };
 
-    // Primary image-rich feeds + automatic Google News India RSS fallback
+    // Live verified Hindi feeds (HD photos + Google News Hindi RSS automatic fallback)
     private static final String[][] CATEGORY_FEEDS = {
-            {"https://timesofindia.indiatimes.com/rssfeedstopstories.cms", "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"},
-            {"https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms", "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en"},
-            {"https://timesofindia.indiatimes.com/rssfeeds/66949542.cms", "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en"},
-            {"https://timesofindia.indiatimes.com/rssfeeds/4719148.cms", "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-IN&gl=IN&ceid=IN:en"},
-            {"https://timesofindia.indiatimes.com/rssfeeds/1898055.cms", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en"},
-            {"https://timesofindia.indiatimes.com/rssfeeds/1081479906.cms", "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-IN&gl=IN&ceid=IN:en"},
-            {"https://timesofindia.indiatimes.com/rssfeeds/-2128672765.cms", "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-IN&gl=IN&ceid=IN:en"}
+            {"https://feeds.feedburner.com/ndtvkhabar-latest", "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/breaking-news.xml"},
+            {"https://feeds.feedburner.com/ndtvkhabar-india", "https://news.google.com/rss/headlines/section/topic/NATION?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/india-news.xml"},
+            {"https://www.amarujala.com/rss/technology.xml", "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=hi&gl=IN&ceid=IN:hi"},
+            {"https://feeds.feedburner.com/ndtvkhabar-sports", "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/sports.xml"},
+            {"https://feeds.feedburner.com/ndtvkhabar-business", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=hi&gl=IN&ceid=IN:hi", "https://www.amarujala.com/rss/business.xml"},
+            {"https://www.amarujala.com/rss/entertainment.xml", "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=hi&gl=IN&ceid=IN:hi"},
+            {"https://feeds.bbci.co.uk/hindi/rss.xml", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=hi&gl=IN&ceid=IN:hi"}
     };
 
     private static final class Article {
@@ -177,7 +175,7 @@ public class DiscoverPageView extends FrameLayout {
         searchPill.setOnClickListener(v -> openGoogleSearch());
 
         TextView searchText = new TextView(context);
-        searchText.setText("Search Google  •  Tap G for App");
+        searchText.setText("गूगल खोजें  •  ऐप के लिए G दबाएं");
         searchText.setTextColor(Color.parseColor("#AFC6E2"));
         searchText.setTextSize(12.6f);
         searchText.setSingleLine(true);
@@ -192,7 +190,7 @@ public class DiscoverPageView extends FrameLayout {
 
         header.addView(searchPill, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
-        reloadBtn = makePill("↻ Refresh", false);
+        reloadBtn = makePill("↻ रिफ्रेश", false);
         reloadBtn.setOnClickListener(v -> triggerRefresh());
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         rLp.leftMargin = dp(6);
@@ -206,13 +204,13 @@ public class DiscoverPageView extends FrameLayout {
         modeRow.setGravity(Gravity.CENTER_VERTICAL);
         modeRow.setPadding(dp(12), dp(2), dp(12), dp(6));
 
-        feedTabBtn = makePill("◆ Discover Feed", true);
+        feedTabBtn = makePill("◆ डिस्कवर हिंदी", true);
         feedTabBtn.setOnClickListener(v -> switchMode(false));
         LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         fLp.rightMargin = dp(6);
         modeRow.addView(feedTabBtn, fLp);
 
-        webTabBtn = makePill("🌐 Google News", false);
+        webTabBtn = makePill("🌐 गूगल न्यूज़", false);
         webTabBtn.setOnClickListener(v -> switchMode(true));
         modeRow.addView(webTabBtn);
 
@@ -226,7 +224,7 @@ public class DiscoverPageView extends FrameLayout {
         modeRow.addView(backBtn);
 
         TextView openAppBtn = new TextView(context);
-        openAppBtn.setText("Open G App ↗");
+        openAppBtn.setText("Google ऐप ↗");
         openAppBtn.setTextColor(Color.parseColor("#8AB4F8"));
         openAppBtn.setTextSize(11f);
         openAppBtn.setTypeface(null, Typeface.BOLD);
@@ -243,7 +241,7 @@ public class DiscoverPageView extends FrameLayout {
         root.addView(progressBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(3)));
 
         pullBanner = new TextView(context);
-        pullBanner.setText("↓ Pull down to refresh");
+        pullBanner.setText("↓ रिफ्रेश करने के लिए नीचे खींचें");
         pullBanner.setTextColor(Color.WHITE);
         pullBanner.setTextSize(11f);
         pullBanner.setTypeface(null, Typeface.BOLD);
@@ -307,7 +305,7 @@ public class DiscoverPageView extends FrameLayout {
         statusRow.addView(nativeSpinner, nsLp);
 
         statusLabel = new TextView(context);
-        statusLabel.setText("Swipe right for Home  •  Tap G for official Google Discover");
+        statusLabel.setText("होम के लिए दाएँ स्वाइप करें  •  Google ऐप के लिए G दबाएं");
         statusLabel.setTextColor(Color.parseColor("#8FB0D2"));
         statusLabel.setTextSize(11f);
         statusRow.addView(statusLabel, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -419,19 +417,19 @@ public class DiscoverPageView extends FrameLayout {
             ensureWebView();
             if (webView != null) {
                 webLoaded = true;
-                pullBanner.setText("↻ Refreshing Google News…");
+                pullBanner.setText("↻ गूगल न्यूज़ रिफ्रेश हो रहा है…");
                 pullBanner.setTextColor(accent);
                 pullBanner.setVisibility(VISIBLE);
                 String cur = webView.getUrl();
                 if (cur == null || cur.isEmpty() || "about:blank".equals(cur)) {
-                    webView.loadUrl("https://news.google.com/home?hl=en-IN&gl=IN&ceid=IN:en");
+                    webView.loadUrl(GOOGLE_NEWS_WEB_URL);
                 } else {
                     webView.reload();
                 }
-                Toast.makeText(getContext(), "Refreshing Google News…", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), "गूगल न्यूज़ हिंदी रिफ्रेश हो रहा है…", Toast.LENGTH_SHORT).show();
             }
         } else {
-            pullBanner.setText("↻ Refreshing " + CATEGORIES[activeCategory] + "…");
+            pullBanner.setText("↻ " + CATEGORIES[activeCategory] + " रिफ्रेश हो रहा है…");
             pullBanner.setTextColor(accent);
             pullBanner.setVisibility(VISIBLE);
             loadFeed(activeCategory, true);
@@ -452,7 +450,7 @@ public class DiscoverPageView extends FrameLayout {
                     if (scrollY > 4) {
                         isPullTracking = false;
                         pullReady = false;
-                        if (pullBanner.getVisibility() == VISIBLE && !pullBanner.getText().toString().startsWith("↻ Refreshing")) {
+                        if (pullBanner.getVisibility() == VISIBLE && !pullBanner.getText().toString().contains("रिफ्रेश हो रहा")) {
                             pullBanner.setVisibility(GONE);
                         }
                         break;
@@ -463,11 +461,11 @@ public class DiscoverPageView extends FrameLayout {
                         pullBanner.setVisibility(VISIBLE);
                         if (dy >= dp(76)) {
                             pullReady = true;
-                            pullBanner.setText("↻ Release to refresh");
+                            pullBanner.setText("↻ छोड़ें और रिफ्रेश करें");
                             pullBanner.setTextColor(accent);
                         } else {
                             pullReady = false;
-                            pullBanner.setText("↓ Pull down to refresh");
+                            pullBanner.setText("↓ रिफ्रेश करने के लिए नीचे खींचें");
                             pullBanner.setTextColor(Color.WHITE);
                         }
                     }
@@ -482,7 +480,7 @@ public class DiscoverPageView extends FrameLayout {
                 } else {
                     pullReady = false;
                     isPullTracking = false;
-                    if (pullBanner.getVisibility() == VISIBLE && !pullBanner.getText().toString().startsWith("↻ Refreshing")) {
+                    if (pullBanner.getVisibility() == VISIBLE && !pullBanner.getText().toString().contains("रिफ्रेश हो रहा")) {
                         pullBanner.setVisibility(GONE);
                     }
                 }
@@ -545,12 +543,12 @@ public class DiscoverPageView extends FrameLayout {
 
     private void loadFeed(int categoryIdx, boolean forceRefresh) {
         if (!forceRefresh && cache.containsKey(categoryIdx)) {
-            renderArticles(cache.get(categoryIdx), "Live • " + CATEGORIES[categoryIdx]);
+            renderArticles(cache.get(categoryIdx), "लाइव हिंदी • " + CATEGORIES[categoryIdx]);
             hidePullBanner();
             return;
         }
         nativeSpinner.setVisibility(VISIBLE);
-        statusLabel.setText("Loading live " + CATEGORIES[categoryIdx] + " stories…");
+        statusLabel.setText(CATEGORIES[categoryIdx] + " की ताज़ा ख़बरें लोड हो रही हैं…");
         feedBox.removeAllViews();
 
         final int safeIdx = Math.max(0, Math.min(CATEGORY_FEEDS.length - 1, categoryIdx));
@@ -567,9 +565,9 @@ public class DiscoverPageView extends FrameLayout {
                 hidePullBanner();
                 if (!finalArticles.isEmpty()) {
                     cache.put(categoryIdx, finalArticles);
-                    renderArticles(finalArticles, "Live • " + CATEGORIES[categoryIdx] + "  (" + finalArticles.size() + " stories)");
+                    renderArticles(finalArticles, "लाइव हिंदी • " + CATEGORIES[categoryIdx] + "  (" + finalArticles.size() + " ख़बरें)");
                 } else {
-                    statusLabel.setText("Could not load feed • Tap ↻ Refresh or pull down");
+                    statusLabel.setText("फ़ीड लोड नहीं हुई • ↻ रिफ्रेश दबाएं या नीचे खींचें");
                     addFallbackCard();
                 }
             });
@@ -587,20 +585,20 @@ public class DiscoverPageView extends FrameLayout {
         card.setBackground(bg);
 
         TextView t = new TextView(getContext());
-        t.setText("Open Google Discover Directly");
+        t.setText("गूगल डिस्कवर सीधे खोलें");
         t.setTextColor(Color.WHITE);
         t.setTextSize(14.5f);
         t.setTypeface(null, Typeface.BOLD);
         card.addView(t);
 
         TextView sub = new TextView(getContext());
-        sub.setText("Tap below to open your personalized Google Discover feed in the Google App, or switch to the Google News tab above.");
+        sub.setText("अपने Google ऐप में हिंदी डिस्कवर फ़ीड देखने के लिए नीचे दबाएं, या ऊपर 'गूगल न्यूज़' टैब पर जाएं।");
         sub.setTextColor(Color.parseColor("#A5C0DE"));
         sub.setTextSize(12.2f);
         sub.setPadding(0, dp(6), 0, dp(10));
         card.addView(sub);
 
-        TextView btn = makePill("Open Official Google Discover ↗", true);
+        TextView btn = makePill("Google डिस्कवर खोलें ↗", true);
         btn.setOnClickListener(v -> openGoogleAppDiscover());
         card.addView(btn, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         feedBox.addView(card);
@@ -776,14 +774,14 @@ public class DiscoverPageView extends FrameLayout {
             actRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView readTxt = new TextView(getContext());
-            readTxt.setText("Read story ↗");
+            readTxt.setText("पूरी खबर पढ़ें ↗");
             readTxt.setTextColor(accent);
             readTxt.setTextSize(11f);
             readTxt.setTypeface(null, Typeface.BOLD);
             actRow.addView(readTxt, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
             TextView shareBtn = new TextView(getContext());
-            shareBtn.setText("Share");
+            shareBtn.setText("शेयर");
             shareBtn.setTextColor(Color.parseColor("#9EBCE0"));
             shareBtn.setTextSize(11f);
             shareBtn.setPadding(dp(10), dp(4), dp(4), dp(4));
@@ -875,7 +873,7 @@ public class DiscoverPageView extends FrameLayout {
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_TEXT, a.title + "\n" + a.link);
             send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(Intent.createChooser(send, "Share story").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            getContext().startActivity(Intent.createChooser(send, "खबर शेयर करें").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Throwable ignored) {}
     }
 
@@ -884,7 +882,7 @@ public class DiscoverPageView extends FrameLayout {
             getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Throwable e) {
-            Toast.makeText(getContext(), "Unable to open article", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), "खबर नहीं खुल सकी", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -945,10 +943,14 @@ public class DiscoverPageView extends FrameLayout {
     }
 
     private static String extractSourceFromHost(String host) {
-        if (TextUtils.isEmpty(host)) return "Discover";
+        if (TextUtils.isEmpty(host)) return "डिस्कवर हिंदी";
+        if (host.contains("feedburner") || host.contains("ndtv")) return "NDTV इंडिया";
+        if (host.contains("amarujala")) return "अमर उजाला";
+        if (host.contains("bbci") || host.contains("bbc")) return "BBC हिंदी";
+        if (host.contains("aajtak")) return "आज तक";
         if (host.contains("timesofindia")) return "Times of India";
         if (host.contains("thehindu")) return "The Hindu";
-        if (host.contains("google")) return "Google News";
+        if (host.contains("google")) return "गूगल न्यूज़";
         return host.replace("www.", "");
     }
 
@@ -966,10 +968,10 @@ public class DiscoverPageView extends FrameLayout {
                 Date d = sdf.parse(rawDate);
                 if (d != null) {
                     long diffMin = Math.max(1, (System.currentTimeMillis() - d.getTime()) / 60000L);
-                    if (diffMin < 60) return diffMin + "m ago";
+                    if (diffMin < 60) return diffMin + " मि. पहले";
                     long hrs = diffMin / 60;
-                    if (hrs < 24) return hrs + "h ago";
-                    return (hrs / 24) + "d ago";
+                    if (hrs < 24) return hrs + " घं. पहले";
+                    return (hrs / 24) + " दिन पहले";
                 }
             } catch (Throwable ignored) {}
         }

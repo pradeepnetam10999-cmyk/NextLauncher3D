@@ -231,7 +231,7 @@ public class AppLaunchOverlayView extends FrameLayout {
         sPendingClose = true; // Set immediately so fast exits / back presses NEVER skip close morph!
 
         int style = tm.getAppAnimStyle();
-        long dur = Math.min(tm.getAppOpenDurationMs(), 620L);
+        long dur = tm.getAppOpenDurationMs();
         int accent = tm.getAccentColor();
 
         iconImage.setImageDrawable(icon);
@@ -250,10 +250,10 @@ public class AppLaunchOverlayView extends FrameLayout {
 
         // Synchronous frame-0 state before showing view (zero flash!)
         applyFrameTransform(0f, w, h, sx, sy, dx, dy, style, false);
-        glowRing.setScaleX(1f);
-        glowRing.setScaleY(1f);
-        iconImage.setScaleX(1f);
-        iconImage.setScaleY(1f);
+        glowRing.setScaleX(0.85f);
+        glowRing.setScaleY(0.85f);
+        iconImage.setScaleX(0.92f);
+        iconImage.setScaleY(0.92f);
         isPlayingOpen = true;
         setVisibility(VISIBLE);
         setAlpha(1f);
@@ -270,9 +270,9 @@ public class AppLaunchOverlayView extends FrameLayout {
             }
         };
 
-        // Fire app launch right around peak momentum so total feel is instant & buttery
+        // Failsafe only fires after full open duration so the 3D morph ALWAYS completes cleanly
         failsafeLaunch = fireLaunch;
-        mainHandler.postDelayed(failsafeLaunch, Math.min(dur, 260L));
+        mainHandler.postDelayed(failsafeLaunch, Math.max(dur + 80L, 420L));
 
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
         va.setDuration(dur);
@@ -280,7 +280,13 @@ public class AppLaunchOverlayView extends FrameLayout {
         va.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
             applyFrameTransform(t, w, h, sx, sy, dx, dy, style, false);
-            if (t >= 0.48f) fireLaunch.run();
+            float iScale = 0.92f + 0.24f * t;
+            iconImage.setScaleX(iScale);
+            iconImage.setScaleY(iScale);
+            float gScale = 0.85f + 0.70f * t;
+            glowRing.setScaleX(gScale);
+            glowRing.setScaleY(gScale);
+            if (t >= 0.88f) fireLaunch.run();
         });
         va.addListener(new AnimatorListenerAdapter() {
             private boolean cancelled = false;

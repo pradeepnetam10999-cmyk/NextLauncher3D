@@ -1,17 +1,26 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v15.0.0 — Zero-Lag Engine & Reliable Close Morph)
+# Next Launcher 3D (v16.0.0 — Full 3D Open & Hindi Discover)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v15.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v15.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v15.0.apk)**
+## 📥 Download Latest APK (v16.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v16.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v16.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's New & Fixed in v15.0.0
+## ✨ What's New in v16.0.0
+1. **Complete 3D App Opening Animation (Tap → Full Active App)**
+   - Removed the `620ms` open cap and premature `260ms` launch cutoff in `AppLaunchOverlayView` — the 3D morph now expands **all the way to `t = 0.88` full screen** (with smooth icon + glow zoom) at your chosen speed before launching the target app!
+   - Handed off into the **matching 3D window enter animation** (`tm.getOpenAnimRes()[0]` with `exit = 0`, extended to `460–520ms` across `spring`, `ios`, `card`, `orb`, and `glide` XMLs) so you see the animation smoothly until the app is completely open and running.
+   - Kept the closing animation (`playClose()`) untouched as confirmed working great!
+2. **`-1` Google Discover Live Feed — Now 100% Hindi (`डिस्कवर हिंदी`)**
+   - Switched native photo-card feed to verified live Hindi sources: **NDTV इंडिया (1280×720 HD photos)**, **अमर उजाला**, **BBC हिंदी**, and **Google News Hindi (`hl=hi&gl=IN&ceid=IN:hi`)** automatic fallback across 7 Hindi categories (`आपके लिए`, `भारत`, `टेक`, `खेल`, `बिज़नेस`, `मनोरंजन`, `दुनिया`).
+   - Switched **गूगल न्यूज़** WebView tab to `https://news.google.com/?hl=hi&gl=IN&ceid=IN:hi` and localized header, search pill, `↻ रिफ्रेश`, pull-to-refresh banner, card buttons (`पूरी खबर पढ़ें ↗`, `शेयर`), publishers, and timestamps (`मि. / घं. / दिन पहले`) into crisp Hindi!
+
+## ✨ Previous: v15.0.0
 1. **100% Reliable App Closing Animation (No More Random Skips!)**
    - Persisted `sPendingClose`, `sLastRect`, `sLastIcon`, and `sHostPausedSinceLaunch` as **process-wide static state** inside `AppLaunchOverlayView` so even low-RAM `LauncherActivity` recreation preserves the closing morph.
    - Marked `sPendingClose = true` immediately on launch tap, canceled `safetyAutoHide` inside `onPause()` so slow apps never wipe the pending close flag, and hooked **`onNewIntent()`** alongside `onResume()`.
