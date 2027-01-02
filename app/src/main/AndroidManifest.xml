@@ -77,6 +77,12 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.NextLauncher3D" />
 
+        <activity
+            android:name=".WallpaperCropActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.NextLauncher3D" />
+
         <!-- Real Notification Listener for Windows 10 Mobile Action Center -->
         <service
             android:name=".notif.LauncherNotificationService"

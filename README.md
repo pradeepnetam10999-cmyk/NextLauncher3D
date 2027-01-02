@@ -1,17 +1,29 @@
 ![Next Launcher 3D Banner](docs/banner.jpg)
 
-# Next Launcher 3D (v18.0.0 — Free Widget Move/Resize & Discover Images)
+# Next Launcher 3D (v19.0.0 — Cross-Page Drag & Wallpaper Cropper)
 
 <p align="center">
   <img src="docs/icon.png" width="96" alt="Next Launcher 3D Icon" />
 </p>
 
-## 📥 Download Latest APK (v18.0.0)
-**[⬇️ Direct Download: NextLauncher3D-v18.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v18.0.apk)**
+## 📥 Download Latest APK (v19.0.0)
+**[⬇️ Direct Download: NextLauncher3D-v19.0.apk](https://github.com/pradeepnetam10999-cmyk/NextLauncher3D/raw/main/releases/NextLauncher3D-v19.0.apk)**
 
 (Android 7.0+ / API 24–35 • Signed v2/v3 APK • Zero external dependencies)
 
-## ✨ What's Fixed in v18.0.0
+## ✨ What's Fixed in v19.0.0 (Nothing else changed!)
+1. **Real Launcher-Grade Cross-Page Drag, Move, Resize & Remove for BOTH Apps & Widgets**
+   - **Touch & Hold ANY App Icon** → starts dragging **immediately** (just like Nova / Pixel / One UI!).
+     - Drag to **left/right screen edge** to **auto-flip between pages** (holding past the last page automatically creates a new blank page!).
+     - Drop onto **empty space on ANY page** to move there, drop onto another icon to **create/add to a folder**, or drop onto the top **`✕ Drop to Remove / Uninstall`** bar!
+     - Hold & release in place (without dragging) to pop open the quick action menu (`App Info`, `Remove`, `Uninstall`, `◀ Left`, `Right ▶`, `→ P1 / P2 / P3`)!
+   - **Touch & Hold ANY Widget** (`Clock HUD`, `RAM Monitor`, `Quick Controls`, or Android system widgets) → freely drag in **X & Y**, hold at the **left/right edge to auto-move to previous/next page** (auto-creates a new page past the last!), resize live with **4 glowing edge handles (`L / R / T / B`)**, or remove with **`🗑`**!
+2. **Interactive Wallpaper Crop & Custom Size Selector (`WallpaperCropActivity`)**
+   - Picking **any** gallery photo (from Home long-press OR Settings) now opens a full-screen cropper with **pinch-to-zoom**, **1-finger pan**, **EXIF rotation fix**, **`↻ 90°`**, and **rule-of-thirds guides**.
+   - **4 Size Modes:** **`Full Screen`**, **`3D Parallax` (1.25× wide)**, **`Square 1:1`**, and **`Custom Free`** (draggable corner handles for any exact custom size!).
+   - Choose **`Home Only`** or **`Home + System`** directly after cropping!
+
+## ✨ Previous: v18.0.0
 1. **Free Home Screen Widget Move & Resize (`WidgetEditFrame`)**
    - Touch & hold **any** widget (`Clock HUD`, `RAM Monitor`, `Quick Controls`, or installed Android **system app widgets**) to activate a glowing edit border with **4 draggable edge handles** (`L / R / T / B`).
    - Drag freely in **X & Y**, resize width & height live (calling `updateAppWidgetSize()` on real Android system widgets), move widgets between pages (`◀ P` / `P ▶`), or delete (`🗑`) in 1 tap — all positions & sizes persist across restarts!

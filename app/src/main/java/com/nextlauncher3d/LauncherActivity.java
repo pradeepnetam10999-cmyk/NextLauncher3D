@@ -85,6 +85,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private static final int REQ_BIND_WIDGET = 3002;
     private static final int REQ_CONFIG_WIDGET = 3003;
     private static final int REQ_PICK_WALLPAPER_DIRECT = 3004;
+    private static final int REQ_CROP_WALLPAPER = 3005;
     private static final int APPWIDGET_HOST_ID = 1024;
 
     private static final int COLS = 4;
@@ -147,6 +148,10 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     private float smoothTiltX = 0f, smoothTiltY = 0f;
     private volatile boolean syncingApps = false;
     private WidgetEditFrame activeWidgetEdit = null;
+    private long lastDragEdgeFlipMs = 0L;
+    private boolean dragDropped = false;
+    private boolean dragMovedFar = false;
+    private float dragStartRawX = 0f, dragStartRawY = 0f;
 
     private static final class WidgetEntry {
         final String type; // "builtin_clock", "builtin_ram", "builtin_quick", or "system"
@@ -1008,12 +1013,19 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                         }
 
                         @Override public void onMovePage(WidgetEditFrame f, int deltaPage) {
-                            int target = Math.max(0, Math.min(pages.size() - 1, entry.pageIndex + deltaPage));
-                            if (target == entry.pageIndex) {
-                                Toast.makeText(LauncherActivity.this,
-                                        deltaPage < 0 ? "Already on Page 1" : "Already on last page",
-                                        Toast.LENGTH_SHORT).show();
+                            int target = entry.pageIndex + deltaPage;
+                            if (target < 0) {
+                                Toast.makeText(LauncherActivity.this, "Already on Page 1", Toast.LENGTH_SHORT).show();
                                 return;
+                            }
+                            if (target >= pages.size()) {
+                                if (pages.size() >= 9) {
+                                    Toast.makeText(LauncherActivity.this, "Maximum 9 pages reached", Toast.LENGTH_SHORT).show();
+                                    return;
+                                }
+                                pages.add(new ArrayList<>());
+                                repo.saveWorkspaceLayout(pages);
+                                target = pages.size() - 1;
                             }
                             entry.pageIndex = target;
                             entry.offsetXDp = 0f;
@@ -1058,16 +1070,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 iv.setEditMode(isEditMode);
                 iv.setOnClickListener(v -> onWorkspaceIconClick(item, iv));
                 iv.setOnDeleteClickListener(v -> removeFromHomeOnly(item, iv));
-                iv.setOnLongClickListener(v -> {
-                    if (isEditMode) {
-                        return startIconDrag(item, iv, pageIdx, slotIndex);
-                    }
-                    sfx.playPickup();
-                    boolean canLeft = (pageIdx > 0) || (slotIndex > 0);
-                    boolean canRight = (pageIdx < pages.size() - 1) || (slotIndex < pages.get(pageIdx).size() - 1);
-                    appActionMenu.showForItem(item, iv, rectOf(iv), canLeft, canRight, pageIdx, pages.size());
-                    return true;
-                });
+                iv.setOnLongClickListener(v -> startIconDrag(item, iv, pageIdx, slotIndex));
                 iv.setOnDragListener((v, event) -> handleSlotDrag(event, pageIdx, slotIndex, item, iv));
 
                 GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
@@ -1094,6 +1097,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 View spacer = new View(this);
                 spacer.setOnClickListener(emptyClick);
                 spacer.setOnLongClickListener(emptyLongClick);
+                spacer.setOnDragListener((v, ev) -> handlePageDrag(v, ev, pageIdx));
                 pageRoot.addView(spacer, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -1106,6 +1110,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 emptyHint.setPadding(dp(24), dp(12), dp(24), dp(18));
                 emptyHint.setOnClickListener(emptyClick);
                 emptyHint.setOnLongClickListener(emptyLongClick);
+                emptyHint.setOnDragListener((v, ev) -> handlePageDrag(v, ev, pageIdx));
                 LinearLayout.LayoutParams ehLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 ehLp.gravity = Gravity.BOTTOM;
@@ -1113,17 +1118,21 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             } else {
                 grid.setOnClickListener(emptyClick);
                 grid.setOnLongClickListener(emptyLongClick);
+                grid.setOnDragListener((v, ev) -> handlePageDrag(v, ev, pageIdx));
                 pageRoot.addView(grid, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                 View tailSpacer = new View(this);
                 tailSpacer.setOnClickListener(emptyClick);
                 tailSpacer.setOnLongClickListener(emptyLongClick);
+                tailSpacer.setOnDragListener((v, ev) -> handlePageDrag(v, ev, pageIdx));
                 pageRoot.addView(tailSpacer, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             }
 
             pageRoot.setOnClickListener(emptyClick);
             pageRoot.setOnLongClickListener(emptyLongClick);
+            pageRoot.setOnDragListener((v, ev) -> handlePageDrag(v, ev, pageIdx));
+            pageScroll.setOnDragListener((v, ev) -> handlePageDrag(v, ev, pageIdx));
             pageScroll.addView(pageRoot, new ScrollView.LayoutParams(
                     ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
 
@@ -1333,13 +1342,19 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     }
 
     private boolean startIconDrag(LauncherItem item, IconView iv, int pageIdx, int slotIdx) {
+        if (activeWidgetEdit != null) exitActiveWidgetEdit();
         draggedItem = item;
         draggedView = iv;
         draggedFromPage = pageIdx;
         draggedFromSlot = slotIdx;
+        dragDropped = false;
+        dragMovedFar = false;
+        Rect r = rectOf(iv);
+        dragStartRawX = r.exactCenterX();
+        dragStartRawY = r.exactCenterY();
+        lastDragEdgeFlipMs = android.os.SystemClock.uptimeMillis();
 
         sfx.playPickup();
-        setEditMode(true);
         dropZone.setVisibility(View.VISIBLE);
         editDoneBtn.setVisibility(View.GONE);
         pager.setDragLocked(true);
@@ -1351,10 +1366,93 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         return true;
     }
 
+    private final int[] dragLocBuf = new int[2];
+
+    private void checkDragEdgeFlip(View sourceView, DragEvent event) {
+        if (draggedItem == null || sourceView == null) return;
+        sourceView.getLocationOnScreen(dragLocBuf);
+        float rawX = dragLocBuf[0] + event.getX();
+        float rawY = dragLocBuf[1] + event.getY();
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (Math.hypot(rawX - dragStartRawX, rawY - dragStartRawY) > dp(20)) {
+            dragMovedFar = true;
+        }
+        if (now - lastDragEdgeFlipMs < 560L) return;
+
+        int curUser = currentUserPage();
+        if (rawX < sw * 0.13f && curUser > 0) {
+            lastDragEdgeFlipMs = now;
+            dragMovedFar = true;
+            snapToUserPage(curUser - 1);
+            sfx.playSwipe();
+        } else if (rawX > sw * 0.87f) {
+            if (curUser < pages.size() - 1) {
+                lastDragEdgeFlipMs = now;
+                dragMovedFar = true;
+                snapToUserPage(curUser + 1);
+                sfx.playSwipe();
+            } else if (pages.size() < 9 && dragMovedFar) {
+                lastDragEdgeFlipMs = now;
+                pages.add(new ArrayList<>());
+                repo.saveWorkspaceLayout(pages);
+                int newIdx = pages.size() - 1;
+                rebuildWorkspaceUI(newIdx);
+                Toast.makeText(this, "New Page " + (newIdx + 1) + " created", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private boolean handlePageDrag(View sourceView, DragEvent event, int targetPage) {
+        switch (event.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                return draggedItem != null;
+            case DragEvent.ACTION_DRAG_LOCATION:
+                checkDragEdgeFlip(sourceView, event);
+                return true;
+            case DragEvent.ACTION_DROP:
+                if (draggedItem == null || draggedFromPage < 0 || targetPage < 0 || targetPage >= pages.size()) {
+                    return false;
+                }
+                if (targetPage != draggedFromPage) {
+                    List<LauncherItem> fromList = pages.get(draggedFromPage);
+                    int idx = findItemIndexById(fromList, draggedItem.id);
+                    if (idx >= 0) {
+                        LauncherItem moving = fromList.remove(idx);
+                        pages.get(targetPage).add(moving);
+                        dragDropped = true;
+                        sfx.playDrop();
+                        repo.saveWorkspaceLayout(pages);
+                        rebuildWorkspaceUI(targetPage);
+                        Toast.makeText(this, "Moved " + moving.title + " to Page " + (targetPage + 1), Toast.LENGTH_SHORT).show();
+                        return true;
+                    }
+                }
+                return false;
+            case DragEvent.ACTION_DRAG_ENDED:
+                dropZone.setVisibility(View.GONE);
+                editDoneBtn.setVisibility(isEditMode ? View.VISIBLE : View.GONE);
+                pager.setDragLocked(isEditMode);
+                return true;
+        }
+        return false;
+    }
+
+    private int findItemIndexById(List<LauncherItem> list, String id) {
+        if (list == null || id == null) return -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (id.equals(list.get(i).id)) return i;
+        }
+        return -1;
+    }
+
     private boolean handleSlotDrag(DragEvent event, int targetPage, int targetSlot,
                                    LauncherItem targetItem, IconView targetView) {
         switch (event.getAction()) {
             case DragEvent.ACTION_DRAG_STARTED: return true;
+            case DragEvent.ACTION_DRAG_LOCATION:
+                checkDragEdgeFlip(targetView, event);
+                return true;
             case DragEvent.ACTION_DRAG_ENTERED:
                 if (targetItem != draggedItem) targetView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120L).start();
                 return true;
@@ -1363,26 +1461,43 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 return true;
             case DragEvent.ACTION_DROP:
                 targetView.setScaleX(1f); targetView.setScaleY(1f);
-                if (draggedItem != null && draggedItem != targetItem && draggedFromPage == targetPage && draggedFromSlot >= 0) {
-                    List<LauncherItem> list = pages.get(targetPage);
-                    if (draggedFromSlot < list.size() && targetSlot < list.size()) {
+                if (draggedItem != null && draggedItem != targetItem
+                        && draggedFromPage >= 0 && draggedFromPage < pages.size()
+                        && targetPage >= 0 && targetPage < pages.size()) {
+                    List<LauncherItem> fromList = pages.get(draggedFromPage);
+                    List<LauncherItem> toList = pages.get(targetPage);
+                    int srcIdx = findItemIndexById(fromList, draggedItem.id);
+                    int dstIdx = findItemIndexById(toList, targetItem.id);
+                    if (srcIdx >= 0 && dstIdx >= 0) {
                         sfx.playDrop();
-                        if (!targetItem.isFolder() && !draggedItem.isFolder()) {
-                            List<LauncherItem> kids = new ArrayList<>();
-                            kids.add(targetItem); kids.add(draggedItem);
-                            list.set(targetSlot, LauncherItem.createFolder(
-                                    "folder_" + System.currentTimeMillis(), "Folder", targetPage, targetSlot, kids));
-                            list.remove(draggedFromSlot);
-                            Toast.makeText(this, "Folder created!", Toast.LENGTH_SHORT).show();
-                        } else if (targetItem.isFolder() && !draggedItem.isFolder()) {
-                            targetItem.children.add(draggedItem);
-                            list.remove(draggedFromSlot);
+                        dragDropped = true;
+                        if (draggedFromPage == targetPage) {
+                            if (!targetItem.isFolder() && !draggedItem.isFolder()) {
+                                List<LauncherItem> kids = new ArrayList<>();
+                                kids.add(targetItem); kids.add(draggedItem);
+                                toList.set(dstIdx, LauncherItem.createFolder(
+                                        "folder_" + System.currentTimeMillis(), "Folder", targetPage, dstIdx, kids));
+                                toList.remove(srcIdx);
+                                Toast.makeText(this, "Folder created!", Toast.LENGTH_SHORT).show();
+                            } else if (targetItem.isFolder() && !draggedItem.isFolder()) {
+                                targetItem.children.add(draggedItem);
+                                toList.remove(srcIdx);
+                            } else {
+                                LauncherItem moved = toList.remove(srcIdx);
+                                toList.add(Math.min(dstIdx, toList.size()), moved);
+                            }
                         } else {
-                            LauncherItem moved = list.remove(draggedFromSlot);
-                            list.add(Math.min(targetSlot, list.size()), moved);
+                            // Cross-page drop onto another icon/folder!
+                            LauncherItem moved = fromList.remove(srcIdx);
+                            if (targetItem.isFolder() && !moved.isFolder()) {
+                                targetItem.children.add(moved);
+                            } else {
+                                toList.add(Math.min(dstIdx, toList.size()), moved);
+                            }
+                            Toast.makeText(this, "Moved " + moved.title + " to Page " + (targetPage + 1), Toast.LENGTH_SHORT).show();
                         }
                         repo.saveWorkspaceLayout(pages);
-                        rebuildWorkspaceUI();
+                        rebuildWorkspaceUI(targetPage);
                         return true;
                     }
                 }
@@ -1390,10 +1505,20 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             case DragEvent.ACTION_DRAG_ENDED:
                 dropZone.setVisibility(View.GONE);
                 editDoneBtn.setVisibility(isEditMode ? View.VISIBLE : View.GONE);
-                pager.setDragLocked(false);
+                pager.setDragLocked(isEditMode);
                 if (draggedView == targetView) {
+                    final LauncherItem heldItem = draggedItem;
+                    final IconView heldView = draggedView;
+                    final int heldPage = draggedFromPage;
+                    final int heldSlot = draggedFromSlot;
+                    final boolean openMenu = (!dragDropped && !dragMovedFar && heldItem != null && heldView != null);
                     draggedView = null; draggedItem = null;
                     draggedFromPage = -1; draggedFromSlot = -1;
+                    if (openMenu) {
+                        boolean canLeft = (heldPage > 0) || (heldSlot > 0);
+                        boolean canRight = (heldPage < pages.size() - 1) || (heldSlot < pages.get(Math.max(0, heldPage)).size() - 1);
+                        appActionMenu.showForItem(heldItem, heldView, rectOf(heldView), canLeft, canRight, heldPage, pages.size());
+                    }
                 }
                 return true;
         }
@@ -1412,6 +1537,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             case DragEvent.ACTION_DROP:
                 dropZone.setScaleX(1f); dropZone.setScaleY(1f);
                 if (draggedItem != null && draggedView != null) {
+                    dragDropped = true;
                     deleteItem(draggedItem, draggedView);
                     return true;
                 }
@@ -1754,7 +1880,18 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_PICK_WALLPAPER_DIRECT && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            applyPickedWallpaperUri(data.getData());
+            Intent crop = new Intent(this, WallpaperCropActivity.class);
+            crop.putExtra(WallpaperCropActivity.EXTRA_IMAGE_URI, data.getData().toString());
+            try {
+                startActivityForResult(crop, REQ_CROP_WALLPAPER);
+            } catch (Exception e) {
+                applyPickedWallpaperUri(data.getData());
+            }
+            return;
+        }
+        if (requestCode == REQ_CROP_WALLPAPER && resultCode == RESULT_OK) {
+            com.nextlauncher3d.perf.PerformanceEngine.get().clearCaches();
+            wallpaperView.applyThemeManager(tm);
             return;
         }
         if (requestCode == REQ_SETTINGS) {

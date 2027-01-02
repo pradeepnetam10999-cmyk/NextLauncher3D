@@ -58,6 +58,20 @@ public class WidgetEditFrame extends FrameLayout {
     private int startW, startH;
     private int dragMode = MODE_NONE;
     private int minW, minH, maxW, maxH;
+    private int pendingEdgeDir = 0; // -1 prev page, +1 next page
+    private long lastEdgeFlipMs = 0L;
+
+    private final Runnable edgeFlipRunnable = () -> {
+        if (editing && dragMode == MODE_MOVE && pendingEdgeDir != 0 && listener != null) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastEdgeFlipMs > 650L) {
+                lastEdgeFlipMs = now;
+                int dir = pendingEdgeDir;
+                pendingEdgeDir = 0;
+                listener.onMovePage(this, dir);
+            }
+        }
+    };
 
     private final Runnable longPressRunnable = () -> {
         if (!editing) {
@@ -308,11 +322,24 @@ public class WidgetEditFrame extends FrameLayout {
             case MotionEvent.ACTION_MOVE:
                 if (dragMode == MODE_MOVE) {
                     applyDragDelta(ev.getRawX() - downRawX, ev.getRawY() - downRawY, false);
+                    float sw = getResources().getDisplayMetrics().widthPixels;
+                    float rx = ev.getRawX();
+                    int newDir = (rx < sw * 0.10f) ? -1 : (rx > sw * 0.90f ? +1 : 0);
+                    if (newDir != pendingEdgeDir) {
+                        pendingEdgeDir = newDir;
+                        handler.removeCallbacks(edgeFlipRunnable);
+                        if (newDir != 0) {
+                            pageInfoBtn.setText(newDir < 0 ? "◀ Prev Page…" : "Next Page… ▶");
+                            handler.postDelayed(edgeFlipRunnable, 480L);
+                        }
+                    }
                     return true;
                 }
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                pendingEdgeDir = 0;
+                handler.removeCallbacks(edgeFlipRunnable);
                 if (dragMode == MODE_MOVE) {
                     applyDragDelta(ev.getRawX() - downRawX, ev.getRawY() - downRawY, true);
                     dragMode = MODE_NONE;

@@ -732,7 +732,7 @@ public class SettingsActivity extends Activity {
         sysCard.addView(resetBtn);
 
         TextView ver = new TextView(this);
-        ver.setText("Next Launcher 3D  •  v18.0.0 Free Widget Move/Resize & HD Hindi Feed\nDrag & Resize Any Widget • Live Verified Hindi Discover Images");
+        ver.setText("Next Launcher 3D  •  v19.0.0 Cross-Page Drag & Wallpaper Crop\nEdge-Flip Apps & Widgets • Live Resize • Custom Crop Framing");
         ver.setTextColor(Color.parseColor("#7794B4"));
         ver.setTextSize(11f);
         ver.setGravity(Gravity.CENTER);
@@ -816,24 +816,18 @@ public class SettingsActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_PICK_WALLPAPER && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            Uri uri = data.getData();
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                File outFile = new File(getFilesDir(), "custom_wallpaper.jpg");
-                try (FileOutputStream out = new FileOutputStream(outFile)) {
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while (in != null && (n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                    }
-                }
-                tm.setCustomWallpaperPath(outFile.getAbsolutePath());
-                PerformanceEngine.get().clearCaches();
-                setResult(RESULT_OK);
-                Toast.makeText(this, "Custom wallpaper applied!", Toast.LENGTH_SHORT).show();
-                renderAllSections();
+            Intent crop = new Intent(this, WallpaperCropActivity.class);
+            crop.putExtra(WallpaperCropActivity.EXTRA_IMAGE_URI, data.getData().toString());
+            try {
+                startActivityForResult(crop, 4002);
             } catch (Exception e) {
-                Toast.makeText(this, "Failed to load selected image", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Could not open cropper: " + e.getMessage(), Toast.LENGTH_SHORT).show();
             }
+            return;
+        }
+        if (requestCode == 4002 && resultCode == RESULT_OK) {
+            setResult(RESULT_OK);
+            renderAllSections();
         }
     }
 
